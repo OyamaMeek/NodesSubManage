@@ -34,6 +34,6 @@
   - `admin.go`、`admin_test.go`、`app.go`、`main.go`、`settings.go`、`web/`
   - `.gitignore`、`README.md`、`deploy/nodesub.service`、`memory/`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`348b857cd34e662967f8f3a5957ed99d98a6a236 feat: add subscription settings and downloads`
 
 ---
