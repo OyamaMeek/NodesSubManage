@@ -15,6 +15,6 @@
   - `main.go`、`app.go`、`nodes.go`、`routing.go`、`surge.go`、`export.go`、`app_test.go`、`go.mod`、`go.sum`
   - `.gitignore`、`README.md`、`examples/`、`deploy/nodesub.service`、`memory/`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`2e96f5bf967b521290faf696658638a252ce2726 feat: add Go subscription manager`
 
 ---
