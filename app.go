@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -25,23 +26,32 @@ import (
 const maxInputSize = 16 << 20
 
 type source struct {
-	Name string `yaml:"name"`
-	URL  string `yaml:"url"`
-	File string `yaml:"file"`
-	Node string `yaml:"node"`
+	Name string `yaml:"name,omitempty"`
+	URL  string `yaml:"url,omitempty"`
+	File string `yaml:"file,omitempty"`
+	Node string `yaml:"node,omitempty"`
 }
 
 type profile struct {
 	Sources  []source `yaml:"sources"`
-	Rules    string   `yaml:"rules"`
-	Token    string   `yaml:"token"`
-	TokenEnv string   `yaml:"token_env"`
+	Rules    string   `yaml:"rules,omitempty"`
+	Token    string   `yaml:"token,omitempty"`
+	TokenEnv string   `yaml:"token_env,omitempty"`
+}
+
+type profileConfig struct {
+	Settings settings           `yaml:"settings,omitempty"`
+	Sources  map[string]source  `yaml:"sources,omitempty"`
+	Profiles map[string]profile `yaml:"profiles"`
 }
 
 type app struct {
-	location string
-	profiles map[string]profile
-	client   *http.Client
+	location     string
+	settingsPath string
+	adminToken   string
+	config       profileConfig
+	profiles     map[string]profile
+	client       *http.Client
 }
 
 var profileID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
@@ -51,15 +61,15 @@ func loadApp(path string) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	result := &app{location: path, client: &http.Client{Timeout: 15 * time.Second}}
+	result := &app{
+		location: path, settingsPath: path + ".settings.json", adminToken: os.Getenv("NODESUB_ADMIN_TOKEN"),
+		client: &http.Client{Timeout: 15 * time.Second},
+	}
 	data, _, err := result.read(context.Background(), "", path)
 	if err != nil {
 		return nil, fmt.Errorf("read profile configuration: %w", err)
 	}
-	var config struct {
-		Sources  map[string]source  `yaml:"sources"`
-		Profiles map[string]profile `yaml:"profiles"`
-	}
+	var config profileConfig
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&config); err != nil {
@@ -71,15 +81,20 @@ func loadApp(path string) (*app, error) {
 	if len(config.Profiles) == 0 {
 		return nil, errors.New("configure at least one profile")
 	}
+	if err := config.Settings.validate(); err != nil {
+		return nil, fmt.Errorf("profile settings: %w", err)
+	}
 	for name, entry := range config.Sources {
 		if strings.TrimSpace(name) == "" || entry.Name != "" || !entry.valid() {
 			return nil, fmt.Errorf("source %q must have exactly one url, file, or node", name)
 		}
 	}
+	result.profiles = make(map[string]profile, len(config.Profiles))
 	for name, p := range config.Profiles {
 		if !profileID.MatchString(name) || len(p.Sources) == 0 || (p.Token != "" && p.TokenEnv != "") {
 			return nil, fmt.Errorf("invalid profile %q: check its name, sources, and token settings", name)
 		}
+		p.Sources = slices.Clone(p.Sources)
 		for i, s := range p.Sources {
 			if s.URL == "" && s.File == "" && s.Node == "" {
 				s = config.Sources[s.Name]
@@ -90,9 +105,9 @@ func loadApp(path string) (*app, error) {
 			}
 			p.Sources[i] = s
 		}
-		config.Profiles[name] = p
+		result.profiles[name] = p
 	}
-	result.profiles = config.Profiles
+	result.config = config
 	return result, nil
 }
 
@@ -131,37 +146,84 @@ func (a *app) handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintln(w, "ok")
 	})
-	mux.HandleFunc("GET /sub/{profile}/{target}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "private, no-store")
-		name, target := r.PathValue("profile"), r.PathValue("target")
-		p, ok := a.profiles[name]
-		provided := r.URL.Query().Get("token")
-		if header, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); bearer {
-			provided = header
-		}
-		want := p.token()
-		expectedHash, providedHash := sha256.Sum256([]byte(want)), sha256.Sum256([]byte(provided))
-		if !ok || targetType(target) == "" || len(want) < 24 || subtle.ConstantTimeCompare(expectedHash[:], providedHash[:]) != 1 {
-			http.NotFound(w, r)
-			return
-		}
-		result, err := a.render(r.Context(), name, target)
-		if err != nil {
-			slog.Error("subscription generation failed", "profile", name, "target", target, "error", err)
-			http.Error(w, "unable to generate subscription", http.StatusBadGateway)
-			return
-		}
-		contentType := "text/plain; charset=utf-8"
-		if targetType(target) == "clash" {
-			contentType = "application/yaml; charset=utf-8"
-		}
-		w.Header().Set("Content-Type", contentType)
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Nodesub-Skipped", strconv.Itoa(result.skippedNodes))
-		w.Header().Set("X-Nodesub-Skipped-Rules", strconv.Itoa(result.skippedRules))
-		w.Write(result.data)
-	})
+	mux.HandleFunc("GET /sub/{profile}", a.subscription)
+	mux.HandleFunc("GET /sub/{profile}/{target}", a.subscription)
+	a.registerAdmin(mux)
 	return mux
+}
+
+func (a *app) subscription(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	name, target := r.PathValue("profile"), r.PathValue("target")
+	if target == "" {
+		w.Header().Set("Vary", "User-Agent")
+		target = "clash"
+		if agent := strings.ToLower(r.UserAgent()); strings.HasPrefix(agent, "surge") || strings.HasPrefix(agent, "com.nssurge.") {
+			target = "surge"
+		}
+	}
+	target = targetType(target)
+	p, ok := a.profiles[name]
+	queryToken := r.URL.Query().Get("token")
+	provided := queryToken
+	if header, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); bearer {
+		provided = header
+	}
+	if !ok || target == "" || !validToken(p.token(), provided) {
+		http.NotFound(w, r)
+		return
+	}
+	managedURL := ""
+	if target == "surge" && queryToken != "" && validToken(p.token(), queryToken) {
+		managedURL = subscriptionURL(r, name, "surge", queryToken)
+	}
+	a.writeConfiguration(w, r, name, target, "", managedURL)
+}
+
+func (a *app) writeConfiguration(w http.ResponseWriter, r *http.Request, name, target, filename, managedURL string) {
+	result, err := a.render(r.Context(), name, target)
+	if err != nil {
+		slog.Error("subscription generation failed", "profile", name, "target", target, "error", err)
+		http.Error(w, "unable to generate subscription", http.StatusBadGateway)
+		return
+	}
+	contentType := "text/plain; charset=utf-8"
+	if target == "clash" {
+		contentType = "application/yaml; charset=utf-8"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Nodesub-Skipped", strconv.Itoa(result.skippedNodes))
+	w.Header().Set("X-Nodesub-Skipped-Rules", strconv.Itoa(result.skippedRules))
+	if filename != "" {
+		setAttachment(w, filename)
+	}
+	if managedURL != "" {
+		fmt.Fprintf(w, "#!MANAGED-CONFIG %s\n", managedURL)
+	}
+	w.Write(result.data)
+}
+
+func setAttachment(w http.ResponseWriter, filename string) {
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filename}))
+}
+
+func validToken(want, provided string) bool {
+	expected, actual := sha256.Sum256([]byte(want)), sha256.Sum256([]byte(provided))
+	return len(want) >= 24 && subtle.ConstantTimeCompare(expected[:], actual[:]) == 1
+}
+
+func subscriptionURL(r *http.Request, profile, target, token string) string {
+	path := "/sub/" + profile
+	if target != "" {
+		path += "/" + target
+	}
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	link := url.URL{Scheme: scheme, Host: r.Host, Path: path, RawQuery: url.Values{"token": {token}}.Encode()}
+	return link.String()
 }
 
 func (a *app) render(ctx context.Context, name, target string) (conversion, error) {
@@ -175,7 +237,11 @@ func (a *app) render(ctx context.Context, name, target string) (conversion, erro
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	routing, err := a.loadRouting(ctx, p.Rules)
+	settings, err := a.readSettings()
+	if err != nil {
+		return conversion{}, err
+	}
+	routing, err := a.loadRouting(ctx, firstNonempty(settings.INIURL, p.Rules))
 	if err != nil {
 		return conversion{}, err
 	}

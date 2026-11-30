@@ -34,12 +34,17 @@ profiles:
 
 ```sh
 export NODESUB_DEMO_TOKEN="$(openssl rand -hex 32)"
+export NODESUB_ADMIN_TOKEN="$(openssl rand -hex 32)"
 ./nodesub serve -config examples/profiles.yaml -listen 127.0.0.1:18989
 ```
 
-健康检查为 `GET /healthz`。客户端订阅地址为 `/sub/demo/clash?token=<令牌>` 和 `/sub/demo/surge?token=<令牌>`。也可以通过 `Authorization: Bearer <令牌>` 访问。服务启动时读取方案配置，请求时读取节点和分流来源。修改 `profiles.yaml` 后重启服务。对外提供订阅时，通过 HTTPS 反向代理转发。
+健康检查为 `GET /healthz`。客户端可以使用同一个 `/sub/demo?token=<订阅令牌>` 地址。服务按照 User-Agent 为 Surge 返回 `.conf`，为 Clash、Mihomo 及未识别的客户端返回 YAML。也可以显式使用 `/sub/demo/clash` 或 `/sub/demo/surge`。两种地址均支持查询参数 `token` 和 `Authorization: Bearer <订阅令牌>`。通过 URL 令牌订阅的 Surge 配置会附上固定为 Surge 格式的更新地址。
 
-Linux 可使用 `deploy/nodesub.service`。单元从 `/usr/local/bin/nodesub` 启动，读取 `/etc/nodesub/profiles.yaml` 和 `/etc/nodesub/nodesub.env`，默认监听 `127.0.0.1:18989`。
+访问 `/admin`，以用户名 `admin` 和 `NODESUB_ADMIN_TOKEN` 登录。设置页可保存全局 Subconverter INI 直链、复制自动识别订阅链接、直接下载两种配置文件及导出数据。留空全局直链可恢复各方案的 `rules`。保存的设置立即生效，重启后保留。
+
+数据导出生成可作为 `-config` 读取的 `nodesub-data.yaml`，包含当前设置、订阅方案和来源声明。环境变量仍由系统提供，外部文件仍通过原引用读取。导出的配置可能包含节点和订阅凭据。
+
+Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.yaml` 和 `/etc/nodesub/nodesub.env`，将设置写入 `/var/lib/nodesub/settings.json`，默认监听 `127.0.0.1:18989`。手动运行时可通过 `-settings` 指定状态文件，默认使用 `<配置文件>.settings.json`。更新 `profiles.yaml` 后重启服务。反向代理提供 HTTPS 时需转发原始 `Host` 并设置 `X-Forwarded-Proto: https`。
 
 ## Subconverter INI
 

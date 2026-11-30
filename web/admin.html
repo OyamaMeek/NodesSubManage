@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>订阅设置 · NodesSubManage</title>
+  <link rel="stylesheet" href="/admin/assets/admin.css">
+  <script src="/admin/assets/admin.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="/admin">NodesSubManage</a>
+      <nav aria-label="设置导航"><a href="#routing">分流设置</a><a href="#subscriptions">订阅与下载</a></nav>
+    </div>
+  </header>
+  <main class="shell">
+    <h1>订阅设置</h1>
+    <div class="workspace">
+      <div class="settings">
+        <section class="panel" id="routing" aria-labelledby="routing-title">
+          <h2 id="routing-title">全局分流</h2>
+          <form action="/admin/settings" method="post">
+            <label for="ini-url">Subconverter INI 直链</label>
+            <input id="ini-url" name="ini_url" type="url" value="{{.INIURL}}" placeholder="https://example.net/routing.ini" maxlength="4096" aria-describedby="ini-help">
+            <p class="hint" id="ini-help">填写后应用到所有订阅。留空时使用各方案的分流配置。</p>
+            {{if .Error}}<p class="feedback error" role="alert">{{.Error}}</p>{{end}}
+            {{if .Saved}}<p class="feedback success" role="status">设置已保存。</p>{{end}}
+            <button class="primary" type="submit">保存设置</button>
+          </form>
+        </section>
+        <section class="panel" aria-labelledby="backup-title">
+          <h2 id="backup-title">备份数据</h2>
+          <p class="hint">导出订阅方案、来源和当前分流设置。</p>
+          <a class="button" href="/admin/export">导出 YAML</a>
+        </section>
+      </div>
+      <section class="panel subscriptions" id="subscriptions" aria-labelledby="subscriptions-title">
+        <h2 id="subscriptions-title">订阅与下载</h2>
+        {{range .Profiles}}
+        <article class="profile">
+          <div class="profile-heading"><h3>{{.Name}}</h3><span>{{.Sources}} 个来源</span></div>
+          <label for="link-{{.Name}}">自动识别订阅链接</label>
+          <div class="link-row">
+            <input class="subscription-link" id="link-{{.Name}}" type="text" value="{{.Subscription}}" readonly spellcheck="false">
+            <button type="button" data-copy="link-{{.Name}}" aria-label="复制 {{.Name}} 的订阅链接">复制链接</button>
+          </div>
+          <div class="downloads">
+            <a class="button download" href="/admin/download/{{.Name}}/clash">下载 Clash <span>.yaml</span></a>
+            <a class="button download" href="/admin/download/{{.Name}}/surge">下载 Surge <span>.conf</span></a>
+          </div>
+        </article>
+        {{end}}
+        <p class="copy-status" role="status" aria-live="polite" id="copy-status"></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -18,3 +18,22 @@
 - **Git 提交**：`2e96f5bf967b521290faf696658638a252ce2726 feat: add Go subscription manager`
 
 ---
+
+## [2026-12-01 07:58] 增加订阅设置、数据导出与客户端识别
+
+- **需求/问题描述**：
+  > 在设置里固定 Subconverter INI 直链，支持导出数据、直接下载 Clash 和 Surge 文件，并通过同一订阅链接自动识别客户端。
+
+- **实际实现的功能与改动**：
+  - 新增管理员设置页和独立认证。全局 INI 直链保存后立即覆盖各订阅的分流来源，清空后恢复方案配置。
+  - 管理员可以下载两种配置文件并导出可重新加载的 YAML。自动订阅根据 User-Agent 返回相应内容，Surge 使用固定格式的管理更新链接。
+  - 竞态测试、`go vet`、JavaScript 语法检查、Linux amd64 构建和两种客户端配置校验均通过。
+  - 已升级 HK-AK，验证了管理员权限、跨源更新拦截、重启后的 INI 状态、两种自动订阅、三个附件下载和导出数据恢复。
+
+- **涉及文件**：
+  - `admin.go`、`admin_test.go`、`app.go`、`main.go`、`settings.go`、`web/`
+  - `.gitignore`、`README.md`、`deploy/nodesub.service`、`memory/`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

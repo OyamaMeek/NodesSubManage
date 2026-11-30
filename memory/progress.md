@@ -5,3 +5,9 @@
 - [x] 验证 Subconverter INI，包括 ACL4SSR 在线精简版和客户端不支持的规则计数。
 - [x] 构建 Linux amd64 产物并部署到 HK-AK，验证 systemd、HTTP 权限和两种格式导出。
 - [x] 在 HK-AK 使用 Mihomo 验证 Snell v4 和 VLESS REALITY 实际转发。
+
+## 设置、数据与下载
+
+- [x] 验证全局 INI 设置保存、重启后保留及清空后恢复方案分流。
+- [x] 验证同一链接按客户端返回格式，管理权限、配置附件和 YAML 数据恢复。
+- [x] 升级 HK-AK 并通过管理员页面、订阅、下载与恢复的 HTTP 验证。测试使用的临时直链已清空。
