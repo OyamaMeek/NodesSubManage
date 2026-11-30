@@ -1,0 +1,13 @@
+sources:
+  demo-file:
+    file: nodes.txt
+  demo-snell:
+    node: 'snell://demo-psk@192.0.2.11:443?version=4#HK-Snell'
+
+profiles:
+  demo:
+    sources:
+      - name: demo-file
+      - name: demo-snell
+    rules: routing.ini
+    token_env: NODESUB_DEMO_TOKEN

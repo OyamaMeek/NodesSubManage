@@ -1,0 +1,2 @@
+vless://2cae91b3-f85c-433b-88ee-a002b9ed6d61@192.0.2.10:443?security=reality&type=tcp&flow=xtls-rprx-vision&sni=example.com&fp=chrome&pbk=dwrjY6KiAMPxKdlF7T4AWFXXBtsxeHCXtBQYeCOdZV4&sid=0123456789abcdef#HK-REALITY
+ss://YWVzLTEyOC1nY206ZGVtby1wYXNzd29yZA@192.0.2.12:443#US-SS

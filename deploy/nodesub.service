@@ -1,0 +1,19 @@
+[Unit]
+Description=NodesSubManage subscription service
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=true
+ConfigurationDirectory=nodesub
+EnvironmentFile=/etc/nodesub/nodesub.env
+ExecStart=/usr/local/bin/nodesub serve -config /etc/nodesub/profiles.yaml -listen 127.0.0.1:18989
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
