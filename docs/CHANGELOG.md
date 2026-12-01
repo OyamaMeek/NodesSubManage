@@ -239,6 +239,6 @@
 - **涉及文件**：
   - `admin.go`、`admin_test.go`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`f29624780ad22bf0375f2e36178a255ad6024824 fix(admin): redirect the trailing-slash entry`
 
 ---
