@@ -223,6 +223,6 @@
 - **涉及文件**：
   - `nodes.go`、`admin_test.go`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`f48cf5d9af0c8db1cd1a67549d4e5108f9411c0a fix(vmess): import Shadowrocket share links`
 
 ---
