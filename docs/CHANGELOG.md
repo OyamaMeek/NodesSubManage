@@ -290,6 +290,6 @@
 - **涉及文件**：
   - `admin.go`、`admin_test.go`、`web/admin.html`、`web/admin.css`、`web/admin.js`、`web/login.html`、`web/login.css`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`92453e1c92e5c029357df86be4d9b65e92e14915 feat(web): serve console at root with /login redirect and refreshed UI`
 
 ---
