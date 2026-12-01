@@ -24,3 +24,4 @@
 - [x] 实现后端 `/Happadmin` 路由、HMAC 会话 Cookie 与 `/admin/logout`。
 - [x] 编写 `web/login.html`、`web/login.css`、`web/login.js` 并更新 `web/admin.html` / `web/admin.css`。
 - [x] 运行竞态测试、`go vet`、JS 语法检查和 Linux amd64 构建，更新文档和开发记录。
+- [x] 将包含 `/Happadmin` 的构建部署到 HK-AK，保留上一个二进制作为恢复点。经公网 HTTPS 验证登录、会话、退出、配置下载及两种订阅格式。

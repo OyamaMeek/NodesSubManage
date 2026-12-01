@@ -89,3 +89,20 @@
 - **Git 提交**：`0a8fabfd42a02f02d795ec7eef4fc1124a92cf85 feat(admin): add /Happadmin login page and session auth`
 
 ---
+
+## [2026-12-01 10:27] 部署 /Happadmin 前端到 HK-AK
+
+- **需求/问题描述**：
+  > 将反重力编写的前端发布到现有 HK-AK 服务。
+
+- **实际实现的功能与改动**：
+  - 将嵌入前端资源的 Linux amd64 二进制部署到 `nodesub.service`，保留升级前的二进制用于恢复。应用和 Caddy 服务均处于运行状态。
+  - `go test -race -count=1 ./...`、`go vet ./...`、两份前端脚本的 `node --check` 和 Linux amd64 构建通过。
+  - 公网 HTTPS 验证通过，包括登录页及静态资源、错误凭据及跨源提交拒绝、正确登录后签发会话、配置下载、退出和 Mihomo、Surge 订阅。登录页的 CSS、JavaScript 与仓库文件校验和一致，同端口 HTTP 返回 `308` 跳转。
+
+- **涉及文件**：
+  - `memory/progress.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---
