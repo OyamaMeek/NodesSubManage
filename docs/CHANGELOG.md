@@ -255,6 +255,6 @@
 - **涉及文件**：
   - `app.go`、`admin.go`、`web/admin.html`、`app_test.go`、`admin_test.go`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`f8ca16a265871f3c106cafe0aa541fd2417ff3f5 feat: default to the HappaConfig INI`
 
 ---
