@@ -250,28 +250,33 @@ func (a *app) render(ctx context.Context, name, target string) (conversion, erro
 	var nodes []node
 	var skipped int
 	for i, s := range settings.withImportedSources(name, p.Sources) {
-		data := []byte(s.Node)
-		if s.Node == "" {
-			location := s.File
-			if s.URL != "" {
-				location = s.URL
-			}
-			data, _, err = a.read(ctx, a.location, location)
-			if err != nil {
-				return conversion{}, fmt.Errorf("read source %d: %w", i+1, err)
-			}
-		}
-		parsed, ignored, err := parseNodes(data)
-		skipped += ignored
+		parsed, ignored, err := a.loadSourceNodes(ctx, s, i)
 		if err != nil {
-			return conversion{}, fmt.Errorf("parse source %d: %w", i+1, err)
+			return conversion{}, err
 		}
-		for _, n := range parsed {
-			n.source, n.sourceID = s.Name, i
-			nodes = append(nodes, n)
-		}
+		skipped += ignored
+		nodes = append(nodes, parsed...)
 	}
 	return routing.render(ctx, target, nodes, skipped)
+}
+
+func (a *app) loadSourceNodes(ctx context.Context, s source, index int) ([]node, int, error) {
+	data := []byte(s.Node)
+	if s.Node == "" {
+		content, _, err := a.read(ctx, a.location, firstNonempty(s.URL, s.File))
+		if err != nil {
+			return nil, 0, fmt.Errorf("read source %d: %w", index+1, err)
+		}
+		data = content
+	}
+	nodes, skipped, err := parseNodes(data)
+	if err != nil {
+		return nil, skipped, fmt.Errorf("parse source %d: %w", index+1, err)
+	}
+	for i := range nodes {
+		nodes[i].source, nodes[i].sourceID = s.Name, index
+	}
+	return nodes, skipped, nil
 }
 
 func targetType(target string) string {

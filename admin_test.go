@@ -72,7 +72,7 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 		return server
 	}
 	server := newServer(path)
-	for _, route := range []string{"/Happadmin/export", "/Happadmin/download/home/clash", "/Happadmin/download/home/surge"} {
+	for _, route := range []string{"/Happadmin/settings", "/Happadmin/export", "/Happadmin/download/home/clash", "/Happadmin/download/home/surge"} {
 		res, _ := requestAdminTest(t, server, "GET", route, "", map[string]string{"Authorization": "Bearer " + testToken}, false)
 		if res.StatusCode != 401 {
 			t.Fatalf("subscription token accessed %s with status %d", route, res.StatusCode)
@@ -88,7 +88,7 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 		t.Fatalf("unauthorized settings update returned %d", res.StatusCode)
 	}
 	res, _ = requestAdminTest(t, server, "POST", "/Happadmin/settings", form, nil, true)
-	if res.StatusCode != 303 || res.Header.Get("Location") != "/Happadmin?saved=1" {
+	if res.StatusCode != 303 || res.Header.Get("Location") != "/Happadmin/settings?saved=1" {
 		t.Fatalf("saving settings returned %d location %q", res.StatusCode, res.Header.Get("Location"))
 	}
 	res, _ = requestAdminTest(t, server, "POST", "/Happadmin/settings", "ini_url=file%3A%2F%2F%2Fetc%2Fhosts", nil, true)
@@ -96,7 +96,7 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 		t.Fatalf("non-HTTP setting returned %d", res.StatusCode)
 	}
 	server = newServer(path)
-	res, page := requestAdminTest(t, server, "GET", "/Happadmin", "", nil, true)
+	res, page := requestAdminTest(t, server, "GET", "/Happadmin/settings", "", nil, true)
 	if res.StatusCode != 200 || !strings.Contains(page, upstream.URL+"/fixed.ini") || !strings.Contains(page, server.URL+"/sub/home?token="+testToken) {
 		t.Fatalf("missing saved URL or subscription in settings page, status %d", res.StatusCode)
 	}
@@ -130,6 +130,51 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 	}
 }
 
+func TestAdminHomeListsNodesWithOneProfile(t *testing.T) {
+	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/subscription" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprintln(w, "trojan://sample@192.0.2.12:443#Remote%20Node")
+	}))
+	defer upstream.Close()
+	dir := t.TempDir()
+	writeFixture(t, dir, "nodes.txt", "snell://sample@192.0.2.10:443?version=4#File%20Node\n")
+	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  demo:\n    sources:\n      - file: nodes.txt\n      - node: 'trojan://sample@192.0.2.11:443#Inline%%20Node'\n      - url: %s/unavailable\n      - url: %s/subscription\n", upstream.URL, upstream.URL))
+	a, err := loadApp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(a.handler())
+	defer server.Close()
+	res, page := requestAdminTest(t, server, "GET", "/Happadmin", "", nil, true)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "已添加节点") || !strings.Contains(page, "File Node") || !strings.Contains(page, "Inline Node") || !strings.Contains(page, "Remote Node") || !strings.Contains(page, "1 个来源无法读取") {
+		t.Fatalf("single-profile home returned %d without the available nodes and source warning", res.StatusCode)
+	}
+	if strings.Contains(page, ">demo<") || strings.Contains(page, `name="ini_url"`) || strings.Contains(page, `name="links"`) {
+		t.Fatal("home exposed the internal profile name, INI form, or node import form")
+	}
+	res, page = requestAdminTest(t, server, "GET", "/Happadmin/nodes/new", "", nil, true)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, `name="links"`) || strings.Contains(page, "订阅方案") || strings.Contains(page, ">demo<") {
+		t.Fatalf("single-profile import returned %d with an unexpected profile choice", res.StatusCode)
+	}
+	form := url.Values{"links": {"trojan://sample@192.0.2.13:443#New%20Node"}}.Encode()
+	res, page = requestAdminTest(t, server, "POST", "/Happadmin/nodes/preview", form, nil, true)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "New Node") || strings.Contains(page, ">demo<") {
+		t.Fatalf("preview without a profile field returned %d", res.StatusCode)
+	}
+	res, _ = requestAdminTest(t, server, "POST", "/Happadmin/nodes", form, nil, true)
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/Happadmin?nodes_saved=1#nodes" {
+		t.Fatalf("single-profile save returned %d location %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	res, page = requestAdminTest(t, server, "GET", res.Header.Get("Location"), "", nil, true)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "New Node") || !strings.Contains(page, "节点已保存") {
+		t.Fatalf("home returned %d after save without the new node", res.StatusCode)
+	}
+}
+
 func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
 	dir := t.TempDir()
@@ -155,7 +200,7 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	const first = "trojan://sample@192.0.2.34:443#Imported%20One"
 	const second = "snell://sample@192.0.2.35:443?version=4#Imported%20Two"
 	form := url.Values{"profile": {"home"}, "links": {first + "\r\n\r\n" + second + "\r\n"}}.Encode()
-	res, page := requestAdminTest(t, server, "GET", "/Happadmin", "", cookie, false)
+	res, page := requestAdminTest(t, server, "GET", "/Happadmin/nodes/new?profile=home", "", cookie, false)
 	if res.StatusCode != http.StatusOK || !strings.Contains(page, `action="/Happadmin/nodes/preview"`) {
 		t.Fatalf("admin page returned %d without a node import form", res.StatusCode)
 	}
@@ -187,8 +232,14 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	}
 	for range 2 {
 		res, _ := requestAdminTest(t, server, "POST", "/Happadmin/nodes", form, cookie, false)
-		if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/Happadmin?nodes_saved=1#nodes" {
+		if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/Happadmin?nodes_saved=1&profile=home#nodes" {
 			t.Fatalf("save returned %d, redirect %q", res.StatusCode, res.Header.Get("Location"))
+		}
+	}
+	for _, profile := range []string{"home", "work"} {
+		res, page := requestAdminTest(t, server, "GET", "/Happadmin?profile="+profile, "", cookie, false)
+		if res.StatusCode != http.StatusOK || strings.Contains(page, "Imported One") != (profile == "home") || !strings.Contains(page, "/Happadmin/download/"+profile+"/clash") {
+			t.Fatalf("home for %s returned %d with the wrong nodes or export links", profile, res.StatusCode)
 		}
 	}
 	if res, _ := requestAdminTest(t, server, "POST", "/Happadmin/settings", "ini_url=", cookie, false); res.StatusCode != http.StatusSeeOther {
@@ -308,7 +359,7 @@ func TestHappadminLoginSessionAndLogout(t *testing.T) {
 		t.Fatalf("authenticated /Happadmin returned status %d location %q", res.StatusCode, res.Header.Get("Location"))
 	}
 	for _, link := range []string{
-		`action="/Happadmin/logout"`, `action="/Happadmin/settings"`, `href="/Happadmin/export"`,
+		`action="/Happadmin/logout"`, `href="/Happadmin/settings"`, `href="/Happadmin/nodes/new"`,
 		`href="/Happadmin/download/home/clash"`, `href="/Happadmin/download/home/surge"`,
 		`href="/Happadmin/assets/admin.css"`, `src="/Happadmin/assets/admin.js"`,
 	} {
