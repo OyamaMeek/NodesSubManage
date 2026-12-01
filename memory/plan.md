@@ -20,3 +20,9 @@
 1. 确认 HK-AK 的公网地址和监听，保留 `nodesub` 的回环入口。
 2. 在公网 IPv4 的 `18989` 端口运行 Caddy，由 ACME 签发并续订 IP 证书，同端口 HTTP 请求跳转到 HTTPS。
 3. 从公网验证 TLS 信任链、管理鉴权、两种自动订阅和代理转发的地址。
+
+## 前端登录页（/Happadmin）
+
+1. 将管理员浏览器登录入口改为 `/Happadmin`，提供与设置页一致的深蓝夜景前端登录页面，使用独立静态资源路由 `/Happadmin/assets/{name}`，满足严格 CSP。
+2. 使用基于 `NODESUB_ADMIN_TOKEN` 派生的 HMAC-SHA256 签名 `HttpOnly` 会话 Cookie 维护登录态，同时兼容显式 HTTP Basic Auth；登录表单和退出操作启用跨源保护。
+3. 未登录访问 `/` 返回 404，未登录访问 `/admin` 及子路由返回 401 且不触发 Basic Auth 弹窗也不跳转到 `/Happadmin`，避免在公网暴露登录入口；已登录访问 `/` 或 `/Happadmin` 重定向到 `/admin`，设置页顶部提供退出登录按钮。

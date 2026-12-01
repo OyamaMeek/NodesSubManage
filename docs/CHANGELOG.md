@@ -70,3 +70,22 @@
 - **Git 提交**：`6be4f28656a48c56544d12e0a839f943fa78c603 feat: add public HTTPS reverse proxy deployment`
 
 ---
+
+## [2026-12-01 10:00] 新增 /Happadmin 前端登录页与会话鉴权
+
+- **需求/问题描述**：
+  > 登录页面用 `/Happadmin` 登录，编写对应的前端登录页面。
+
+- **实际实现的功能与改动**：
+  - 新增 `GET /Happadmin`、`POST /Happadmin`、`GET /Happadmin/assets/{name}` 和 `POST /admin/logout` 路由，使用基于 `NODESUB_ADMIN_TOKEN` 派生的 HMAC-SHA256 签名 `HttpOnly` Cookie（24 小时有效，HTTPS 下启用 `Secure`，`SameSite=Lax`）管理浏览器登录状态，同时保持对显式 HTTP Basic Auth 的兼容。
+  - 未登录访问 `/` 返回 `404`，未登录访问 `/admin` 及子路由返回 `401` 且不发送 `WWW-Authenticate` 头或跳转到 `/Happadmin`，避免暴露登录入口；已登录访问 `/` 或 `/Happadmin` 重定向到 `/admin`。
+  - 编写与设置页视觉统一的深蓝夜景登录页面（`web/login.html`、`web/login.css`、`web/login.js`），支持令牌显示/隐藏切换、客户端空值提示、防重复提交与键盘自动聚焦，并在设置页顶栏增加退出登录按钮。
+  - `go test -race -count=1 ./...`、`go vet ./...`、`node --check web/admin.js web/login.js` 和 Linux amd64 交叉编译均通过（未执行视觉截图检查及远程服务器部署）。
+
+- **涉及文件**：
+  - `admin.go`、`admin_test.go`、`web/login.html`、`web/login.css`、`web/login.js`、`web/admin.html`、`web/admin.css`
+  - `README.md`、`memory/plan.md`、`memory/verify.md`、`memory/progress.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

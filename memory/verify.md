@@ -9,3 +9,6 @@
 - 验证相同链接按 Clash、Surge 及未知 UA 分别响应，旧显式地址继续工作，两种文件可以直接下载。
 - 验证管理页、数据导出、配置下载与 INI 修改的权限，以及浏览器跨源修改被拒绝。
 - 公网入口需通过可信 TLS 校验。同端口 HTTP 返回 HTTPS 跳转。公网验证管理页鉴权、配置下载和基于 User-Agent 的订阅。
+- 验证 `/Happadmin` 登录页渲染、静态资源加载、错误凭据 401、跨源提交 403、正确登录后下发签名 Cookie 并访问 `/admin` 及子路由、篡改或轮换令牌后会话失效，以及 `POST /admin/logout` 退出登录流程。
+- 验证未登录访问 `/` 返回 404，未登录访问 `/admin` 返回 401 且不下发 `WWW-Authenticate` 头或泄露 `/Happadmin`。
+- 运行 `node --check web/admin.js web/login.js` 验证前端脚本语法。

@@ -40,7 +40,7 @@ export NODESUB_ADMIN_TOKEN="$(openssl rand -hex 32)"
 
 健康检查为 `GET /healthz`。客户端可以使用同一个 `/sub/demo?token=<订阅令牌>` 地址。服务按照 User-Agent 为 Surge 返回 `.conf`，为 Clash、Mihomo 及未识别的客户端返回 YAML。也可以显式使用 `/sub/demo/clash` 或 `/sub/demo/surge`。两种地址均支持查询参数 `token` 和 `Authorization: Bearer <订阅令牌>`。通过 URL 令牌订阅的 Surge 配置会附上固定为 Surge 格式的更新地址。
 
-访问 `/admin`，以用户名 `admin` 和 `NODESUB_ADMIN_TOKEN` 登录。设置页可保存全局 Subconverter INI 直链、复制自动识别订阅链接、直接下载两种配置文件及导出数据。留空全局直链可恢复各方案的 `rules`。保存的设置立即生效，重启后保留。
+访问 `/Happadmin`，在前端登录页输入用户名 `admin` 和 `NODESUB_ADMIN_TOKEN` 登录。登录成功后写入 24 小时有效的签名 `HttpOnly` 会话 Cookie 并跳转到 `/admin`，管理页顶部提供退出登录入口。未登录时访问 `/` 返回 `404`，访问 `/admin` 及子路由返回 `401`（仍兼容显式 HTTP Basic Auth 请求）。设置页可保存全局 Subconverter INI 直链、复制自动识别订阅链接、直接下载两种配置文件及导出数据。留空全局直链可恢复各方案的 `rules`。保存的设置立即生效，重启后保留。
 
 数据导出生成可作为 `-config` 读取的 `nodesub-data.yaml`，包含当前设置、订阅方案和来源声明。环境变量仍由系统提供，外部文件仍通过原引用读取。导出的配置可能包含节点和订阅凭据。
 
@@ -54,7 +54,7 @@ Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.y
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18989:127.0.0.1:18989 user@server
 ```
 
-保持 SSH 会话连接，然后在本机浏览器打开 `http://127.0.0.1:18989/admin`。使用 `admin` 和服务器 `/etc/nodesub/nodesub.env` 中的 `NODESUB_ADMIN_TOKEN` 登录。
+保持 SSH 会话连接，然后在本机浏览器打开 `http://127.0.0.1:18989/Happadmin`。在登录页输入 `admin` 和服务器 `/etc/nodesub/nodesub.env` 中的 `NODESUB_ADMIN_TOKEN` 登录。
 
 ### 公网 HTTPS 反向代理
 

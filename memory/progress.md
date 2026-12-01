@@ -17,3 +17,10 @@
 - [x] 确认 HK-AK 的公网 IPv4 以及端口 80 和公网 18989 可用于部署。
 - [x] 部署 Caddy 反向代理和自动证书管理，已获得 Let's Encrypt 公网 IP 证书。
 - [x] 从公网验证 HTTP 跳转、可信 HTTPS、管理鉴权、三个文件下载和两种自动订阅。
+
+## 前端登录页（/Happadmin）
+
+- [x] 添加 `/Happadmin` 登录页、Cookie 会话鉴权与退出登录测试用例。
+- [x] 实现后端 `/Happadmin` 路由、HMAC 会话 Cookie 与 `/admin/logout`。
+- [x] 编写 `web/login.html`、`web/login.css`、`web/login.js` 并更新 `web/admin.html` / `web/admin.css`。
+- [x] 运行竞态测试、`go vet`、JS 语法检查和 Linux amd64 构建，更新文档和开发记录。

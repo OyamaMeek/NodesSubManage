@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理员登录 · NodesSubManage</title>
+  <link rel="stylesheet" href="/Happadmin/assets/login.css">
+  <script src="/Happadmin/assets/login.js" defer></script>
+</head>
+<body>
+  <main class="auth-stage">
+    <section class="auth-card" aria-labelledby="login-title">
+      <header class="auth-header">
+        <div class="brand-row">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-name">NodesSubManage</span>
+        </div>
+        <h1 id="login-title">管理员登录</h1>
+        <p class="subtitle">输入管理员账号与令牌以进入订阅管理页面。</p>
+      </header>
+
+      <form class="auth-form" action="/Happadmin" method="post" novalidate>
+        <div class="field">
+          <label for="username">用户名</label>
+          <input
+            id="username"
+            name="username"
+            type="text"
+            value="{{.Username}}"
+            autocomplete="username"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="admin"
+            maxlength="64"
+            required
+          >
+        </div>
+
+        <div class="field">
+          <label for="password">管理员令牌</label>
+          <div class="password-wrap">
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="请输入 NODESUB_ADMIN_TOKEN"
+              maxlength="512"
+              required
+            >
+            <button
+              class="toggle-visibility"
+              type="button"
+              data-toggle-password
+              aria-controls="password"
+              aria-pressed="false"
+              aria-label="显示管理员令牌"
+            >显示</button>
+          </div>
+        </div>
+
+        {{if .Error}}<p class="feedback error" role="alert">{{.Error}}</p>{{end}}
+        {{if .LoggedOut}}<p class="feedback success" role="status">已退出登录。</p>{{end}}
+        <p class="feedback error client-error" role="alert" id="client-error" hidden></p>
+
+        <button class="submit-btn" type="submit" id="submit-btn">登录管理页</button>
+      </form>
+
+      <footer class="auth-footer">
+        <p>登录凭证以签名 HttpOnly Cookie 保存，24 小时后自动失效。</p>
+      </footer>
+    </section>
+  </main>
+</body>
+</html>

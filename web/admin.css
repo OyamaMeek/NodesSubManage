@@ -19,8 +19,11 @@ a { color: inherit; text-decoration: none; }
 .topbar { border-bottom: 1px solid var(--line); }
 .topbar-inner { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .brand { font-size: 1.03rem; font-weight: 700; letter-spacing: -.025em; }
-nav { display: flex; gap: 20px; color: var(--muted); font-size: .86rem; }
+nav { display: flex; align-items: center; gap: 20px; color: var(--muted); font-size: .86rem; }
 nav a:hover { color: var(--text); }
+.logout-form { margin: 0; }
+.nav-logout { min-height: 32px; padding: 4px 10px; font-size: .82rem; color: var(--muted); }
+.nav-logout:hover { color: var(--text); }
 main { padding-block: 45px 60px; }
 h1, h2, h3, p { margin: 0; }
 h1 { margin-bottom: 23px; font-size: clamp(1.8rem, 5vw, 2.4rem); letter-spacing: -.045em; line-height: 1.2; }
@@ -54,6 +57,11 @@ button:hover, .button:hover { border-color: var(--accent); }
 @media (max-width: 760px) {
   .workspace { grid-template-columns: 1fr; }
   main { padding-block: 30px; }
+}
+
+@media (max-width: 520px) {
+  .topbar-inner { flex-wrap: wrap; padding-block: 10px; }
+  nav { flex-wrap: wrap; gap: 12px; }
 }
 
 @media (max-width: 370px) {

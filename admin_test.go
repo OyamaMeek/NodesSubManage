@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 const adminTestToken = "example-admin-test-token-0123456789"
@@ -126,6 +127,151 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 	_, body = requestAdminTest(t, newServer(path), "GET", "/sub/home/clash?token="+testToken, "", nil, false)
 	if !strings.Contains(body, "DOMAIN,local.example,DIRECT") || strings.Contains(body, "fixed.example") {
 		t.Fatal("clearing the URL did not restore profile routing")
+	}
+}
+
+func TestHappadminLoginSessionAndLogout(t *testing.T) {
+	dir := t.TempDir()
+	config := fmt.Sprintf("profiles:\n  home:\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink)
+	path := writeFixture(t, dir, "profiles.yaml", config)
+
+	t.Setenv("NODESUB_ADMIN_TOKEN", "")
+	disabledApp, err := loadApp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disabledServer := httptest.NewServer(disabledApp.handler())
+	defer disabledServer.Close()
+	if res, _ := requestAdminTest(t, disabledServer, "GET", "/Happadmin", "", nil, false); res.StatusCode != 404 {
+		t.Fatalf("disabled admin login returned %d, want 404", res.StatusCode)
+	}
+
+	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
+	a, err := loadApp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(a.handler())
+	defer server.Close()
+
+	res, body := requestAdminTest(t, server, "GET", "/", "", nil, false)
+	if res.StatusCode != 404 || strings.Contains(body, "Happadmin") {
+		t.Fatalf("unauthenticated root returned %d with body %q", res.StatusCode, body)
+	}
+	res, body = requestAdminTest(t, server, "GET", "/admin", "", nil, false)
+	if res.StatusCode != 401 || res.Header.Get("WWW-Authenticate") != "" || res.Header.Get("Location") != "" || strings.Contains(body, "Happadmin") {
+		t.Fatalf("unauthenticated /admin leaked auth prompt or path: status %d, auth %q, loc %q", res.StatusCode, res.Header.Get("WWW-Authenticate"), res.Header.Get("Location"))
+	}
+
+	res, loginPage := requestAdminTest(t, server, "GET", "/Happadmin", "", nil, false)
+	if res.StatusCode != 200 || !strings.Contains(loginPage, `action="/Happadmin"`) || !strings.Contains(loginPage, "/Happadmin/assets/login.css") || !strings.Contains(loginPage, "/Happadmin/assets/login.js") {
+		t.Fatalf("login page missing expected markup, status %d", res.StatusCode)
+	}
+	if res.Header.Get("Cache-Control") != "private, no-store" || res.Header.Get("Content-Security-Policy") == "" {
+		t.Fatalf("login page missing security headers: cache=%q csp=%q", res.Header.Get("Cache-Control"), res.Header.Get("Content-Security-Policy"))
+	}
+	for _, asset := range []string{"/Happadmin/assets/login.css", "/Happadmin/assets/login.js"} {
+		if assetRes, assetBody := requestAdminTest(t, server, "GET", asset, "", nil, false); assetRes.StatusCode != 200 || strings.TrimSpace(assetBody) == "" {
+			t.Fatalf("asset %s failed: status %d", asset, assetRes.StatusCode)
+		}
+	}
+	if assetRes, _ := requestAdminTest(t, server, "GET", "/Happadmin/assets/admin.js", "", nil, false); assetRes.StatusCode != 404 {
+		t.Fatalf("unexpected asset exposure: status %d", assetRes.StatusCode)
+	}
+
+	badCreds := url.Values{"username": {"admin"}, "password": {"wrong-password-token-0123456789"}}.Encode()
+	if res, _ = requestAdminTest(t, server, "POST", "/Happadmin", badCreds, map[string]string{"Origin": "https://foreign.example"}, false); res.StatusCode != 403 {
+		t.Fatalf("cross-origin login returned %d, want 403", res.StatusCode)
+	}
+	res, errPage := requestAdminTest(t, server, "POST", "/Happadmin", badCreds, nil, false)
+	if res.StatusCode != 401 || strings.Contains(errPage, "wrong-password-token-0123456789") || len(res.Cookies()) != 0 {
+		t.Fatalf("failed login response invalid: status %d, cookies %d", res.StatusCode, len(res.Cookies()))
+	}
+
+	goodCreds := url.Values{"username": {"admin"}, "password": {adminTestToken}}.Encode()
+	res, _ = requestAdminTest(t, server, "POST", "/Happadmin", goodCreds, map[string]string{"X-Forwarded-Proto": "https"}, false)
+	if res.StatusCode != 303 || res.Header.Get("Location") != "/admin" {
+		t.Fatalf("valid login returned status %d location %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	var sessionCookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == adminSessionCookieName {
+			sessionCookie = c
+			break
+		}
+	}
+	if sessionCookie == nil || !sessionCookie.HttpOnly || !sessionCookie.Secure || sessionCookie.SameSite != http.SameSiteLaxMode || sessionCookie.Path != "/" {
+		t.Fatalf("invalid session cookie: %#v", sessionCookie)
+	}
+	cookieHeader := map[string]string{"Cookie": sessionCookie.Name + "=" + sessionCookie.Value}
+
+	for _, redirectPath := range []string{"/", "/Happadmin"} {
+		res, _ = requestAdminTest(t, server, "GET", redirectPath, "", cookieHeader, false)
+		if res.StatusCode != 303 || res.Header.Get("Location") != "/admin" {
+			t.Fatalf("authenticated %s returned status %d location %q", redirectPath, res.StatusCode, res.Header.Get("Location"))
+		}
+	}
+	res, adminPage := requestAdminTest(t, server, "GET", "/admin", "", cookieHeader, false)
+	if res.StatusCode != 200 || !strings.Contains(adminPage, `action="/admin/logout"`) {
+		t.Fatalf("authenticated /admin failed: status %d", res.StatusCode)
+	}
+	if res, _ = requestAdminTest(t, server, "GET", "/admin/assets/admin.css", "", cookieHeader, false); res.StatusCode != 200 {
+		t.Fatalf("authenticated /admin/assets/admin.css returned %d", res.StatusCode)
+	}
+	if res, _ = requestAdminTest(t, server, "GET", "/admin/export", "", cookieHeader, false); res.StatusCode != 200 {
+		t.Fatalf("authenticated /admin/export returned %d", res.StatusCode)
+	}
+	if res, _ = requestAdminTest(t, server, "POST", "/admin/settings", "ini_url=", cookieHeader, false); res.StatusCode != 303 {
+		t.Fatalf("authenticated /admin/settings returned %d", res.StatusCode)
+	}
+
+	tampered := sessionCookie.Value[:len(sessionCookie.Value)-1] + "0"
+	if tampered == sessionCookie.Value {
+		tampered = sessionCookie.Value[:len(sessionCookie.Value)-1] + "1"
+	}
+	if res, _ = requestAdminTest(t, server, "GET", "/admin", "", map[string]string{"Cookie": sessionCookie.Name + "=" + tampered}, false); res.StatusCode != 401 {
+		t.Fatalf("tampered session cookie returned %d, want 401", res.StatusCode)
+	}
+	expiredToken, err := a.issueAdminSession(time.Now().Add(-adminSessionTTL - time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res, _ = requestAdminTest(t, server, "GET", "/admin", "", map[string]string{"Cookie": adminSessionCookieName + "=" + expiredToken}, false); res.StatusCode != 401 {
+		t.Fatalf("expired session cookie returned %d, want 401", res.StatusCode)
+	}
+
+	t.Setenv("NODESUB_ADMIN_TOKEN", "rotated-admin-test-token-9876543210")
+	rotatedApp, err := loadApp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotatedServer := httptest.NewServer(rotatedApp.handler())
+	defer rotatedServer.Close()
+	if res, _ = requestAdminTest(t, rotatedServer, "GET", "/admin", "", cookieHeader, false); res.StatusCode != 401 {
+		t.Fatalf("session survived admin token rotation: status %d", res.StatusCode)
+	}
+
+	crossOriginLogout := map[string]string{"Cookie": sessionCookie.Name + "=" + sessionCookie.Value, "Origin": "https://foreign.example"}
+	if res, _ = requestAdminTest(t, server, "POST", "/admin/logout", "", crossOriginLogout, false); res.StatusCode != 403 {
+		t.Fatalf("cross-origin logout returned %d, want 403", res.StatusCode)
+	}
+	res, _ = requestAdminTest(t, server, "POST", "/admin/logout", "", cookieHeader, false)
+	if res.StatusCode != 303 || res.Header.Get("Location") != "/Happadmin?logged_out=1" {
+		t.Fatalf("logout returned status %d location %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	var cleared *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == adminSessionCookieName {
+			cleared = c
+			break
+		}
+	}
+	if cleared == nil || cleared.MaxAge >= 0 || cleared.Value != "" {
+		t.Fatalf("logout did not clear session cookie: %#v", cleared)
+	}
+	res, loggedOutPage := requestAdminTest(t, server, "GET", "/Happadmin?logged_out=1", "", nil, false)
+	if res.StatusCode != 200 || !strings.Contains(loggedOutPage, "已退出登录") {
+		t.Fatalf("logged out login page missing notice, status %d", res.StatusCode)
 	}
 }
 
