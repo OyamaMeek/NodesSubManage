@@ -34,8 +34,10 @@ h3 { font-size: 1rem; overflow-wrap: anywhere; }
 .panel { min-width: 0; padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 13px; }
 .subscriptions { border-top: 2px solid var(--accent); }
 label { display: block; margin-bottom: 6px; font-size: .86rem; font-weight: 600; }
-input { width: 100%; min-width: 0; min-height: 42px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--background); color: var(--text); font: inherit; font-size: .87rem; }
+input, select, textarea { width: 100%; min-width: 0; min-height: 42px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--background); color: var(--text); font: inherit; font-size: .87rem; }
 input::placeholder { color: var(--muted); opacity: .75; }
+select { margin-bottom: 12px; }
+textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .hint { margin-block: 9px 14px; color: var(--muted); font-size: .86rem; }
 button, .button { min-height: 39px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: .87rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
 button:hover, .button:hover { border-color: var(--accent); }
@@ -50,6 +52,11 @@ button:hover, .button:hover { border-color: var(--accent); }
 .subscription-link { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .82rem; }
 .downloads { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .download span { color: var(--muted); font: .75rem ui-monospace, monospace; }
+.node-preview { list-style: none; margin: 0 0 14px; padding: 0; font-size: .86rem; }
+.node-preview li { padding: 9px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.node-preview strong { display: block; }
+.node-preview span, .node-preview code { color: var(--muted); }
+.node-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .copy-status:not(:empty), .feedback { margin-block: 10px; font-size: .86rem; }
 .success, .copy-status { color: #a9e6cb; }
 .error { color: #ffc4c4; }

@@ -106,3 +106,21 @@
 - **Git 提交**：`27b2fb2eca243717e6da936e5b93e91ac6859fd3 docs: record Happadmin deployment to HK-AK`
 
 ---
+
+## [2026-12-01 10:40] 管理页添加节点
+
+- **需求/问题描述**：
+  > 参考妙妙屋 X，在管理页提供添加节点功能。
+
+- **实际实现的功能与改动**：
+  - 支持逐行粘贴分享链接，预览节点名称、协议和地址，确认后保存到所选订阅方案。无效链接按行提示，重复提交同一批链接不会新增副本。
+  - 节点保存在既有服务状态文件中，订阅和下载即时读取，YAML 备份包含新增节点。分流设置和节点更新共用串行写入。
+  - Go 竞态测试、`go vet`、前端脚本语法检查和 Linux amd64 构建通过。HTTP 测试覆盖授权、非法输入、重复提交、方案隔离、重启与备份恢复。用本地浏览器验证了预览、返回修改、保存及 Mihomo、Surge 输出。
+
+- **涉及文件**：
+  - `admin.go`、`admin_test.go`、`app.go`、`settings.go`、`web/admin.html`、`web/admin.css`
+  - `README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

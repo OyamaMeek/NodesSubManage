@@ -12,6 +12,7 @@
     <div class="shell topbar-inner">
       <a class="brand" href="/admin">NodesSubManage</a>
       <nav aria-label="设置导航">
+        <a href="/admin#nodes">添加节点</a>
         <a href="#routing">分流设置</a>
         <a href="#subscriptions">订阅与下载</a>
         <form class="logout-form" action="/admin/logout" method="post">
@@ -24,6 +25,37 @@
     <h1>订阅设置</h1>
     <div class="workspace">
       <div class="settings">
+        <section class="panel" id="nodes" aria-labelledby="nodes-title">
+          <h2 id="nodes-title">添加节点</h2>
+          {{if .NodeImport.Error}}<p class="feedback error" role="alert">{{.NodeImport.Error}}</p>{{end}}
+          {{if .NodeImport.Saved}}<p class="feedback success" role="status">节点已保存，订阅已更新。</p>{{end}}
+          {{if .NodeImport.Preview}}
+          <p class="hint">将 {{len .NodeImport.Preview}} 个节点加入 <strong>{{.NodeImport.Profile}}</strong></p>
+          <ul class="node-preview" aria-label="待保存的节点">
+            {{range .NodeImport.Preview}}
+            <li><strong>{{.Name}}</strong><span>{{.Protocol}}</span> <code>{{.Address}}</code></li>
+            {{end}}
+          </ul>
+          <form action="/admin/nodes" method="post" class="node-actions">
+            <input type="hidden" name="profile" value="{{.NodeImport.Profile}}">
+            <textarea name="links" hidden>{{.NodeImport.Links}}</textarea>
+            <button class="primary" type="submit">保存节点</button>
+            <button type="submit" formaction="/admin/nodes/preview" name="edit" value="1">返回修改</button>
+          </form>
+          {{else}}
+          <form action="/admin/nodes/preview" method="post" autocomplete="off">
+            <label for="node-profile">订阅方案</label>
+            <select id="node-profile" name="profile" required>
+              <option value="">选择订阅方案</option>
+              {{range .Profiles}}<option value="{{.Name}}"{{if eq .Name $.NodeImport.Profile}} selected{{end}}>{{.Name}}</option>{{end}}
+            </select>
+            <label for="node-links">节点分享链接</label>
+            <textarea id="node-links" name="links" rows="4" required spellcheck="false" aria-describedby="node-links-help">{{.NodeImport.Links}}</textarea>
+            <p class="hint" id="node-links-help">每行粘贴一条分享链接。预览后可保存到所选方案。</p>
+            <button class="primary" type="submit">解析节点</button>
+          </form>
+          {{end}}
+        </section>
         <section class="panel" id="routing" aria-labelledby="routing-title">
           <h2 id="routing-title">全局分流</h2>
           <form action="/admin/settings" method="post">

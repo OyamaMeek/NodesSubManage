@@ -42,7 +42,9 @@ export NODESUB_ADMIN_TOKEN="$(openssl rand -hex 32)"
 
 访问 `/Happadmin`，在前端登录页输入用户名 `admin` 和 `NODESUB_ADMIN_TOKEN` 登录。登录成功后写入 24 小时有效的签名 `HttpOnly` 会话 Cookie 并跳转到 `/admin`，管理页顶部提供退出登录入口。未登录时访问 `/` 返回 `404`，访问 `/admin` 及子路由返回 `401`（仍兼容显式 HTTP Basic Auth 请求）。设置页可保存全局 Subconverter INI 直链、复制自动识别订阅链接、直接下载两种配置文件及导出数据。留空全局直链可恢复各方案的 `rules`。保存的设置立即生效，重启后保留。
 
-数据导出生成可作为 `-config` 读取的 `nodesub-data.yaml`，包含当前设置、订阅方案和来源声明。环境变量仍由系统提供，外部文件仍通过原引用读取。导出的配置可能包含节点和订阅凭据。
+在管理页点击「添加节点」，选择订阅方案，每行粘贴一条节点分享链接。点击「解析节点」预览名称、协议和地址，确认后点击「保存节点」。已保存的节点会随该方案的 Mihomo 和 Surge 订阅更新，服务重启后仍然保留。
+
+数据导出生成可作为 `-config` 读取的 `nodesub-data.yaml`，包含当前设置、订阅方案、来源声明和网页添加的节点。环境变量仍由系统提供，外部文件仍通过原引用读取。导出的配置可能包含节点和订阅凭据。
 
 Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.yaml` 和 `/etc/nodesub/nodesub.env`，将设置写入 `/var/lib/nodesub/settings.json`，默认监听 `127.0.0.1:18989`。手动运行时可通过 `-settings` 指定状态文件，默认使用 `<配置文件>.settings.json`。更新 `profiles.yaml` 后重启服务。反向代理提供 HTTPS 时需转发原始 `Host` 并设置 `X-Forwarded-Proto: https`。
 

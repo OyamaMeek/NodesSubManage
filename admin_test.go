@@ -130,6 +130,92 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 	}
 }
 
+func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
+	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
+	dir := t.TempDir()
+	config := fmt.Sprintf("sources:\n  main:\n    node: '%s'\nprofiles:\n  home:\n    token: '%s'\n    sources: [{name: main}]\n  work:\n    token: '%s'\n    sources: [{name: main}]\n", realityLink, testToken, testToken)
+	path := writeFixture(t, dir, "profiles.yaml", config)
+	writeFixture(t, dir, "profiles.yaml.settings.json", `{"ini_url":""}`)
+	newServer := func(path string) *httptest.Server {
+		t.Helper()
+		app, err := loadApp(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := httptest.NewServer(app.handler())
+		t.Cleanup(server.Close)
+		return server
+	}
+	server := newServer(path)
+	login, _ := requestAdminTest(t, server, "POST", "/Happadmin", url.Values{"username": {"admin"}, "password": {adminTestToken}}.Encode(), nil, false)
+	if login.StatusCode != http.StatusSeeOther || len(login.Cookies()) != 1 {
+		t.Fatalf("login returned %d with %d cookies", login.StatusCode, len(login.Cookies()))
+	}
+	cookie := map[string]string{"Cookie": login.Cookies()[0].Name + "=" + login.Cookies()[0].Value}
+	const first = "trojan://sample@192.0.2.34:443#Imported%20One"
+	const second = "snell://sample@192.0.2.35:443?version=4#Imported%20Two"
+	form := url.Values{"profile": {"home"}, "links": {first + "\r\n\r\n" + second + "\r\n"}}.Encode()
+	res, page := requestAdminTest(t, server, "GET", "/admin", "", cookie, false)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, `action="/admin/nodes/preview"`) {
+		t.Fatalf("admin page returned %d without a node import form", res.StatusCode)
+	}
+	for _, route := range []string{"/admin/nodes/preview", "/admin/nodes"} {
+		if res, _ := requestAdminTest(t, server, "POST", route, form, nil, false); res.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("unauthenticated request to %s returned %d", route, res.StatusCode)
+		}
+		crossOrigin := map[string]string{"Cookie": cookie["Cookie"], "Origin": "https://foreign.example"}
+		if res, _ := requestAdminTest(t, server, "POST", route, form, crossOrigin, false); res.StatusCode != http.StatusForbidden {
+			t.Fatalf("cross-origin request to %s returned %d", route, res.StatusCode)
+		}
+	}
+	res, preview := requestAdminTest(t, server, "POST", "/admin/nodes/preview", form, cookie, false)
+	if res.StatusCode != http.StatusOK || !strings.Contains(preview, `action="/admin/nodes"`) || !strings.Contains(preview, "Imported One") || !strings.Contains(preview, "Imported Two") || !strings.Contains(preview, "192.0.2.35:443") || !strings.Contains(preview, ">snell<") {
+		t.Fatalf("node preview returned %d without expected confirmation details", res.StatusCode)
+	}
+	invalid := url.Values{"profile": {"home"}, "links": {first + "\ninvalid"}}.Encode()
+	res, invalidPage := requestAdminTest(t, server, "POST", "/admin/nodes", invalid, cookie, false)
+	if res.StatusCode != http.StatusBadRequest || !strings.Contains(invalidPage, "第 2 行") {
+		t.Fatalf("invalid batch returned %d without its line number", res.StatusCode)
+	}
+	missing := url.Values{"profile": {"missing"}, "links": {first}}.Encode()
+	if res, _ := requestAdminTest(t, server, "POST", "/admin/nodes", missing, cookie, false); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("unknown profile returned %d", res.StatusCode)
+	}
+	res, body := requestAdminTest(t, server, "GET", "/sub/home/clash?token="+testToken, "", nil, false)
+	if res.StatusCode != http.StatusOK || strings.Contains(body, "Imported One") {
+		t.Fatal("preview or invalid batch changed the subscription")
+	}
+	for range 2 {
+		res, _ := requestAdminTest(t, server, "POST", "/admin/nodes", form, cookie, false)
+		if res.StatusCode != http.StatusSeeOther || !strings.HasSuffix(res.Header.Get("Location"), "#nodes") {
+			t.Fatalf("save returned %d, redirect %q", res.StatusCode, res.Header.Get("Location"))
+		}
+	}
+	if res, _ := requestAdminTest(t, server, "POST", "/admin/settings", "ini_url=", cookie, false); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("settings update returned %d", res.StatusCode)
+	}
+	assertImported := func(server *httptest.Server) {
+		t.Helper()
+		res, clash := requestAdminTest(t, server, "GET", "/sub/home/clash?token="+testToken, "", nil, false)
+		if res.StatusCode != http.StatusOK || strings.Count(clash, "name: Imported One\n") != 1 || strings.Contains(clash, "name: Imported One (2)") || !strings.Contains(clash, "name: Imported Two\n") {
+			t.Fatalf("Mihomo subscription returned %d without exactly one copy of the imported nodes", res.StatusCode)
+		}
+		res, surge := requestAdminTest(t, server, "GET", "/sub/home/surge?token="+testToken, "", nil, false)
+		if res.StatusCode != http.StatusOK || !strings.Contains(surge, "Imported One = trojan, 192.0.2.34, 443") || !strings.Contains(surge, "Imported Two = snell, 192.0.2.35, 443") {
+			t.Fatalf("Surge subscription returned %d without the imported nodes", res.StatusCode)
+		}
+		res, other := requestAdminTest(t, server, "GET", "/sub/work/clash?token="+testToken, "", nil, false)
+		if res.StatusCode != http.StatusOK || strings.Contains(other, "Imported One") || strings.Contains(other, "Imported Two") {
+			t.Fatalf("unselected subscription returned %d or includes imported nodes", res.StatusCode)
+		}
+	}
+	assertImported(server)
+	assertImported(newServer(path))
+	res, backup := requestAdminTest(t, server, "GET", "/admin/export", "", cookie, false)
+	checkAttachment(t, res, "nodesub-data.yaml")
+	assertImported(newServer(writeFixture(t, dir, "restored.yaml", backup)))
+}
+
 func TestHappadminLoginSessionAndLogout(t *testing.T) {
 	dir := t.TempDir()
 	config := fmt.Sprintf("profiles:\n  home:\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink)

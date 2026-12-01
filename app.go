@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -48,6 +49,7 @@ type profileConfig struct {
 type app struct {
 	location     string
 	settingsPath string
+	settingsMu   sync.Mutex
 	adminToken   string
 	config       profileConfig
 	profiles     map[string]profile
@@ -247,7 +249,7 @@ func (a *app) render(ctx context.Context, name, target string) (conversion, erro
 	}
 	var nodes []node
 	var skipped int
-	for i, s := range p.Sources {
+	for i, s := range settings.withImportedSources(name, p.Sources) {
 		data := []byte(s.Node)
 		if s.Node == "" {
 			location := s.File

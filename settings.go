@@ -7,11 +7,21 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 type settings struct {
-	INIURL string `json:"ini_url" yaml:"ini_url,omitempty"`
+	INIURL        string              `json:"ini_url" yaml:"ini_url,omitempty"`
+	ImportedNodes map[string][]string `json:"imported_nodes,omitempty" yaml:"-"`
+}
+
+func (s settings) withImportedSources(profile string, sources []source) []source {
+	sources = slices.Clip(sources)
+	for _, link := range s.ImportedNodes[profile] {
+		sources = append(sources, source{Name: "手动输入", Node: link})
+	}
+	return sources
 }
 
 func (s settings) validate() error {
@@ -43,7 +53,16 @@ func (a *app) readSettings() (settings, error) {
 	return saved, nil
 }
 
-func (a *app) saveSettings(value settings) error {
+func (a *app) changeSettings(update func(*settings) bool) error {
+	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
+	value, err := a.readSettings()
+	if err != nil {
+		return err
+	}
+	if !update(&value) {
+		return nil
+	}
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
