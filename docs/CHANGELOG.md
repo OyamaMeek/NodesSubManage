@@ -137,6 +137,6 @@
 - **涉及文件**：
   - `admin.go`、`admin_test.go`、`web/admin.html`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`10633dcc7cf01dfb8054ea5a3e928144c5ee926b fix(admin): serve management at /Happadmin`
 
 ---
