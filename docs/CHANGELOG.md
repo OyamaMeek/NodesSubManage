@@ -140,3 +140,20 @@
 - **Git 提交**：`10633dcc7cf01dfb8054ea5a3e928144c5ee926b fix(admin): serve management at /Happadmin`
 
 ---
+
+## [2026-12-01 10:57] 在 HK-AK 发布统一管理路径和节点导入
+
+- **需求/问题描述**：
+  > 将包含统一管理路径和节点导入的版本部署到 HK-AK。
+
+- **实际实现的功能与改动**：
+  - 部署 `c4351629f2d0fff90c0c54374f0c23db3891c734` 的 Linux amd64 二进制。核对安装后的 SHA-256，旧二进制保存在 `/root/nodesub-deploy-c435162.p2zuz3/nodesub-previous`。应用和 Caddy 正常运行。
+  - Go 竞态测试、`go vet`、前端脚本语法检查和 Linux amd64 构建通过。线上 HTTPS 验证登录、节点预览、配置下载、备份、退出和两个客户端格式，旧 `/admin` 返回 404。
+  - 从本机复查公网 TLS、健康检查和同端口 HTTP 跳转，证书校验通过，HTTP 返回 308。
+
+- **涉及文件**：
+  - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---
