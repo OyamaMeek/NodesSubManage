@@ -167,10 +167,11 @@
   - 首页展示当前订阅的节点名称、协议和地址。新增入口位于左侧，Clash 和 Surge 格式集中在右侧导出菜单。单方案自动使用，多个方案才显示切换。
   - 新增节点单独打开表单，保存后回到对应方案的节点列表。设置页包含全局 INI、订阅链接和 YAML 备份。
   - Go 竞态测试、`go vet`、前端脚本语法检查及 Linux amd64 构建通过。浏览器验证了两种格式导出、新增节点后返回列表和独立设置保存。
+  - HK-AK 已发布并通过公网 HTTPS 验证。保留初始示例节点及已有配置，上一版二进制保存在 `/root/nodesub-deploy-0f32fb4.COpeVi/nodesub-previous`。
 
 - **涉及文件**：
   - `admin.go`、`admin_test.go`、`app.go`、`web/admin.html`、`web/admin.css`、`README.md`、`memory/`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`0f32fb4d941df296b32954a56bcdc02d4bfd6c87 feat(admin): make nodes the management home`
 
 ---
