@@ -53,3 +53,20 @@
 - **Git 提交**：`6ed2ede8715c782595f7e64cd99ccaaae4c2d3bb docs: document SSH access to the admin page`
 
 ---
+
+## [2026-12-01 08:09] 部署公网 HTTPS 反向代理
+
+- **需求/问题描述**：
+  > 通过转发从公网直接访问 HK-AK 的订阅管理服务。
+
+- **实际实现的功能与改动**：
+  - 新增 `nodesub-public.service` 和 Caddy 配置。公网 TCP `18989` 转发到应用的回环监听，同端口 HTTP 跳转到 HTTPS。
+  - 配置 Let's Encrypt 公网 IP 证书和自动续订，服务已设为开机启动。
+  - Caddy 和 systemd 配置校验通过。从公网验证了 HTTPS 信任链、管理鉴权、配置下载、数据导出和两种自动订阅格式。
+
+- **涉及文件**：
+  - `deploy/Caddyfile`、`deploy/nodesub-public.service`、`README.md`、`memory/`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

@@ -56,6 +56,12 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18989:127.0.0.1:18989 user@serve
 
 保持 SSH 会话连接，然后在本机浏览器打开 `http://127.0.0.1:18989/admin`。使用 `admin` 和服务器 `/etc/nodesub/nodesub.env` 中的 `NODESUB_ADMIN_TOKEN` 登录。
 
+### 公网 HTTPS 反向代理
+
+`deploy/Caddyfile` 和 `deploy/nodesub-public.service` 提供独立的 Caddy 反向代理。将 Caddy 二进制安装为 `/usr/local/bin/nodesub-caddy`，将配置安装到 `/etc/nodesub-public/Caddyfile`，并在同目录的 `public.env` 设置 `NODESUB_PUBLIC_IP`。将 systemd 单元安装到 `/etc/systemd/system/` 后，运行 `systemctl daemon-reload` 和 `systemctl enable --now nodesub-public.service`。
+
+公网 IPv4 的 TCP `18989` 提供 HTTPS，同端口的 HTTP 请求自动跳转到 HTTPS。Caddy 将请求转发给 `127.0.0.1:18989`，应用继续验证管理员和订阅令牌。Caddy 通过公网 TCP `80` 完成 ACME HTTP-01 验证和自动续订，证书状态保存在 `/var/lib/nodesub-public`。
+
 ## Subconverter INI
 
 ```ini
