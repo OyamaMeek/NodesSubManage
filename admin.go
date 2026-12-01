@@ -84,6 +84,11 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 		http.NotFound(w, r)
 	})
 	mux.HandleFunc("GET "+adminPath, a.withAdminHeaders(a.showAdminEntry))
+	mux.HandleFunc("GET "+adminPath+"/{$}", a.withAdminHeaders(func(w http.ResponseWriter, r *http.Request) {
+		target := *r.URL
+		target.Path, target.RawPath = adminPath, ""
+		http.Redirect(w, r, target.RequestURI(), http.StatusPermanentRedirect)
+	}))
 	mux.HandleFunc("POST "+adminPath, a.withAdminHeaders(protect.Handler(http.HandlerFunc(a.submitLogin)).ServeHTTP))
 	mux.HandleFunc("GET "+adminPath+"/assets/{name}", a.withAdminHeaders(func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")

@@ -67,3 +67,9 @@
 - [x] HTTP 回归测试确认旧代码在预览 Shadowrocket VMess 时返回 400。
 - [x] 修复共享解析器。HTTP 测试验证两种 VMess 格式一同预览和保存、两种订阅保留连接参数，并拒绝无效参数。
 - [x] Go 竞态测试、`go vet`、Linux amd64 构建及 Mihomo 和 Surge CLI 配置检查通过。
+
+## 管理入口尾斜杠
+
+- [x] 公网与 HTTP 回归测试均复现 `/Happadmin/` 返回 404，公网 `/Happadmin` 返回 200。
+- [x] 登记精确重定向，通过 Go 竞态测试、`go vet` 和 Linux amd64 构建。
+- [x] 已部署至 HK-AK，校验旧版备份与新二进制哈希。公网验证尾斜杠和查询参数、HTTPS 登录及 Shadowrocket VMess 预览。

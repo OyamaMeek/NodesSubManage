@@ -440,8 +440,10 @@ func TestHappadminLoginSessionAndLogout(t *testing.T) {
 	}
 	disabledServer := httptest.NewServer(disabledApp.handler())
 	defer disabledServer.Close()
-	if res, _ := requestAdminTest(t, disabledServer, "GET", "/Happadmin", "", nil, false); res.StatusCode != 404 {
-		t.Fatalf("disabled admin login returned %d, want 404", res.StatusCode)
+	for _, path := range []string{"/Happadmin", "/Happadmin/"} {
+		if res, _ := requestAdminTest(t, disabledServer, "GET", path, "", nil, false); res.StatusCode != http.StatusNotFound {
+			t.Fatalf("disabled admin login at %s returned %d, want 404", path, res.StatusCode)
+		}
 	}
 
 	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
@@ -456,7 +458,14 @@ func TestHappadminLoginSessionAndLogout(t *testing.T) {
 	if res.StatusCode != 404 || strings.Contains(body, "Happadmin") {
 		t.Fatalf("unauthenticated root returned %d with body %q", res.StatusCode, body)
 	}
-	for _, path := range []string{"/admin", "/admin/export", "/admin/assets/admin.js"} {
+	const query = "?logged_out=1&label=a%2Fb"
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		res, _ = requestAdminTest(t, server, method, "/Happadmin/"+query, "", nil, false)
+		if res.StatusCode != http.StatusPermanentRedirect || res.Header.Get("Location") != "/Happadmin"+query || res.Header.Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("%s admin redirect returned %d to %q, cache %q", method, res.StatusCode, res.Header.Get("Location"), res.Header.Get("Cache-Control"))
+		}
+	}
+	for _, path := range []string{"/admin", "/admin/export", "/admin/assets/admin.js", "/Happadmin/missing"} {
 		res, body = requestAdminTest(t, server, "GET", path, "", nil, false)
 		if res.StatusCode != 404 || res.Header.Get("WWW-Authenticate") != "" || res.Header.Get("Location") != "" || strings.Contains(body, "Happadmin") {
 			t.Fatalf("retired route %s returned status %d, auth %q, loc %q", path, res.StatusCode, res.Header.Get("WWW-Authenticate"), res.Header.Get("Location"))

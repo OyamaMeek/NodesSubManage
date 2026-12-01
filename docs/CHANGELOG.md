@@ -226,3 +226,19 @@
 - **Git 提交**：`f48cf5d9af0c8db1cd1a67549d4e5108f9411c0a fix(vmess): import Shadowrocket share links`
 
 ---
+
+## [2026-12-01 14:35] 修复公网管理入口尾斜杠
+
+- **需求/问题描述**：
+  > 公网 `/Happadmin/` 页面返回 404。
+
+- **实际实现的功能与改动**：
+  - `/Happadmin/` 的 GET 与 HEAD 返回 308，跳转至 `/Happadmin` 并保留查询参数。管理功能关闭时两种地址均返回 404，未注册的管理子路径仍返回 404。
+  - HTTP 回归测试、Go 竞态测试、`go vet` 与 Linux amd64 构建通过。HK-AK 已发布，公网验证 308、可信 HTTPS 登录页及 Shadowrocket VMess 预览。上一版已备份至 `/root/nodesub-deploy-admin-slash.3ZnTrP/nodesub-previous`。
+
+- **涉及文件**：
+  - `admin.go`、`admin_test.go`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---
