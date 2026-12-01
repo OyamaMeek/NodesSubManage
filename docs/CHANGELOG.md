@@ -274,3 +274,22 @@
 - **Git 提交**：`edcb961dbb6d7bc24d68dd7c5d616eba332efd55 docs: record HappaConfig deployment to HK-AK`
 
 ---
+
+## [2026-12-01 23:58] 将根目录作为主界面并自动跳转 /login
+
+- **需求/问题描述**：
+  > 直接把根目录当成主界面吧 第一次打开时自动跳转/login
+
+- **实际实现的功能与改动**：
+  - 将管理控制台主界面直接挂载到根路径 `/`，未登录首次访问 `/` 返回 `303 See Other` 并跳转到 `/login`，已登录访问 `/` 直接渲染节点管理首页。
+  - 将登录页独立至 `/login`（含 `GET /login`、`POST /login` 与 `GET /login/` 保留查询参数的 `308` 规范化重定向）；已登录访问 `/login` 自动跳回 `/`，退出登录（`POST /logout`）后跳转至 `/login?logged_out=1`。
+  - 管理子路由与静态资源统一去除 `/Happadmin` 前缀（`/assets/{name}`、`/settings`、`/nodes/new`、`/nodes/preview`、`/nodes`、`/nodes/delete`、`/logout`、`/export`、`/download/{profile}/{target}`），同步更新 `web/admin.html`、`web/login.html` 与 `README.md`；旧 `/Happadmin` 及 `/admin` 路径均返回 `404`。
+  - 一并提交 Anodized Relay Console 前端登录页与管理控制台界面重写（`web/admin.html`、`web/admin.css`、`web/admin.js`、`web/login.html`、`web/login.css`）。
+  - 验证：`go test -race -count=1 -v .`（15 个测试全部通过）、`go vet ./...`、`node --check web/admin.js web/login.js`、`GOOS=linux GOARCH=amd64 go build` 通过，并启动本地 `nodesub serve` 实测未登录跳转、登录、主界面、已登录访问 `/login`、设置页、退出登录及旧路径 404 均符合预期。
+
+- **涉及文件**：
+  - `admin.go`、`admin_test.go`、`web/admin.html`、`web/admin.css`、`web/admin.js`、`web/login.html`、`web/login.css`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

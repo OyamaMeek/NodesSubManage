@@ -34,7 +34,7 @@ var (
 const (
 	adminSessionCookieName = "nodesub_admin_session"
 	adminSessionTTL        = 24 * time.Hour
-	adminPath              = "/Happadmin"
+	loginPath              = "/login"
 )
 
 type adminView struct {
@@ -76,22 +76,15 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 		return
 	}
 	protect := http.NewCrossOriginProtection()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		setAdminHeaders(w)
-		if a.isAdminAuthenticated(r) {
-			http.Redirect(w, r, adminPath, http.StatusSeeOther)
-			return
-		}
-		http.NotFound(w, r)
-	})
-	mux.HandleFunc("GET "+adminPath, a.withAdminHeaders(a.showAdminEntry))
-	mux.HandleFunc("GET "+adminPath+"/{$}", a.withAdminHeaders(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /{$}", a.withAdminHeaders(a.showAdminEntry))
+	mux.HandleFunc("GET "+loginPath, a.withAdminHeaders(a.showLogin))
+	mux.HandleFunc("GET "+loginPath+"/{$}", a.withAdminHeaders(func(w http.ResponseWriter, r *http.Request) {
 		target := *r.URL
-		target.Path, target.RawPath = adminPath, ""
+		target.Path, target.RawPath = loginPath, ""
 		http.Redirect(w, r, target.RequestURI(), http.StatusPermanentRedirect)
 	}))
-	mux.HandleFunc("POST "+adminPath, a.withAdminHeaders(protect.Handler(http.HandlerFunc(a.submitLogin)).ServeHTTP))
-	mux.HandleFunc("GET "+adminPath+"/assets/{name}", a.withAdminHeaders(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST "+loginPath, a.withAdminHeaders(protect.Handler(http.HandlerFunc(a.submitLogin)).ServeHTTP))
+	mux.HandleFunc("GET /assets/{name}", a.withAdminHeaders(func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		switch name {
 		case "login.css", "login.js":
@@ -106,16 +99,16 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 		}
 		http.ServeFileFS(w, r, adminFiles, "web/"+name)
 	}))
-	mux.HandleFunc("GET "+adminPath+"/settings", a.requireAdmin(a.showAdminSettings))
-	mux.HandleFunc("POST "+adminPath+"/settings", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateSettings)).ServeHTTP))
+	mux.HandleFunc("GET /settings", a.requireAdmin(a.showAdminSettings))
+	mux.HandleFunc("POST /settings", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateSettings)).ServeHTTP))
 	nodeImport := a.requireAdmin(protect.Handler(http.HandlerFunc(a.importNodes)).ServeHTTP)
-	mux.HandleFunc("GET "+adminPath+"/nodes/new", a.requireAdmin(a.showNodeImport))
-	mux.HandleFunc("POST "+adminPath+"/nodes/preview", nodeImport)
-	mux.HandleFunc("POST "+adminPath+"/nodes", nodeImport)
-	mux.HandleFunc("POST "+adminPath+"/nodes/delete", a.requireAdmin(protect.Handler(http.HandlerFunc(a.deleteNode)).ServeHTTP))
-	mux.HandleFunc("POST "+adminPath+"/logout", a.requireAdmin(protect.Handler(http.HandlerFunc(a.logoutAdmin)).ServeHTTP))
-	mux.HandleFunc("GET "+adminPath+"/export", a.requireAdmin(a.exportData))
-	mux.HandleFunc("GET "+adminPath+"/download/{profile}/{target}", a.requireAdmin(a.downloadConfig))
+	mux.HandleFunc("GET /nodes/new", a.requireAdmin(a.showNodeImport))
+	mux.HandleFunc("POST /nodes/preview", nodeImport)
+	mux.HandleFunc("POST /nodes", nodeImport)
+	mux.HandleFunc("POST /nodes/delete", a.requireAdmin(protect.Handler(http.HandlerFunc(a.deleteNode)).ServeHTTP))
+	mux.HandleFunc("POST /logout", a.requireAdmin(protect.Handler(http.HandlerFunc(a.logoutAdmin)).ServeHTTP))
+	mux.HandleFunc("GET /export", a.requireAdmin(a.exportData))
+	mux.HandleFunc("GET /download/{profile}/{target}", a.requireAdmin(a.downloadConfig))
 }
 
 func setAdminHeaders(w http.ResponseWriter) {
@@ -213,8 +206,16 @@ func isHTTPS(r *http.Request) bool {
 }
 
 func (a *app) showAdminEntry(w http.ResponseWriter, r *http.Request) {
+	if !a.isAdminAuthenticated(r) {
+		http.Redirect(w, r, loginPath, http.StatusSeeOther)
+		return
+	}
+	a.showAdmin(w, r)
+}
+
+func (a *app) showLogin(w http.ResponseWriter, r *http.Request) {
 	if a.isAdminAuthenticated(r) {
-		a.showAdmin(w, r)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
 	a.renderLogin(w, http.StatusOK, loginView{
@@ -245,12 +246,12 @@ func (a *app) submitLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setAdminSessionCookie(w, r, token, int(adminSessionTTL.Seconds()))
-	http.Redirect(w, r, adminPath, http.StatusSeeOther)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (a *app) logoutAdmin(w http.ResponseWriter, r *http.Request) {
 	setAdminSessionCookie(w, r, "", -1)
-	http.Redirect(w, r, adminPath+"?logged_out=1", http.StatusSeeOther)
+	http.Redirect(w, r, loginPath+"?logged_out=1", http.StatusSeeOther)
 }
 
 func (a *app) renderLogin(w http.ResponseWriter, status int, view loginView) {
@@ -354,7 +355,7 @@ func (a *app) updateSettings(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, http.StatusInternalServerError, adminView{Page: "settings", INIURL: value.INIURL, Error: "未能保存设置。请检查服务的状态目录权限。"})
 		return
 	}
-	http.Redirect(w, r, adminPath+"/settings?saved=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
 }
 
 func (a *app) showNodeImport(w http.ResponseWriter, r *http.Request) {
@@ -377,7 +378,7 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, http.StatusBadRequest, view)
 		return
 	}
-	preview := r.URL.Path == adminPath+"/nodes/preview"
+	preview := r.URL.Path == "/nodes/preview"
 	if preview && r.PostForm.Get("edit") == "1" {
 		a.renderAdmin(w, r, http.StatusOK, view)
 		return
@@ -416,7 +417,7 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, http.StatusInternalServerError, view)
 		return
 	}
-	location := adminPath + "?nodes_saved=1"
+	location := "/?nodes_saved=1"
 	if len(a.profiles) > 1 {
 		location += "&profile=" + view.Profile
 	}
@@ -483,7 +484,7 @@ func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
 		a.renderNodeList(w, r, http.StatusInternalServerError, adminView{Profile: profile, Error: "未能删除节点。请检查服务的状态目录权限。"})
 		return
 	}
-	location := adminPath + "?node_deleted=1"
+	location := "/?node_deleted=1"
 	if len(a.profiles) > 1 {
 		location += "&profile=" + profile
 	}

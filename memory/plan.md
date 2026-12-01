@@ -66,3 +66,17 @@
 1. 复用订阅、管理下载及命令行共享的 INI 读取路径。在全局直链和方案 `rules` 为空时使用 HappaConfig。
 2. 在设置页显示默认地址和留空时的行为，保留已有全局直链和方案配置的优先级。
 3. 从已推送的源码构建 Linux amd64 二进制，校验并备份 HK-AK 上一版，原子替换后验证回环、公网和默认 INI。有验证失败时恢复上一版。
+
+## 前端界面重写（Anodized Relay Console）
+
+1. 采用「深岩灰侧栏 + 浅矿石白工作台 + 光纤青主色」的仪器控制台风格重写 `/Happadmin` 登录页与管理控制台，保持与 `admin.go` 模板变量、路由及严格 CSP（`default-src 'self'`，零外链字体与零内联样式）的完全兼容。
+2. 核心色板：`--rail` `#161F26`、`--canvas` `#EEF2F5`、`--sheet` `#FBFDFE`、`--ink` `#162029`、`--ink-muted` `#526270`、`--signal` `#0A6C67`；语义状态使用克制的危险红 `#B4322A`、成功绿 `#146B48` 和提示琥珀 `#8A5A10`。
+3. 布局调整：登录页改为左右非对称分栏（桌面左侧深岩灰品牌与路由几何图形，右侧浅色认证工作区，窄屏堆叠）；管理台改为左侧固定深岩灰导航栏加右侧左对齐操作台，节点列表采用高精度台账表格并按 `data-protocol` 区分协议标签，设置页采用双栏规格表结构替代堆叠卡片。
+4. 交互与无障碍增强：保持所有现有表单提交、单/多方案展示规则和删除确认弹窗行为，在 `admin.js` 补充导出菜单点击外部或按 Escape 关闭、删除弹窗点击遮罩关闭并恢复焦点、复制按钮状态反馈及节点导入行数实时提示，并完整支持响应式与 `prefers-reduced-motion`。
+
+## 根目录主界面与 /login 登录跳转
+
+1. 将管理控制台主界面直接挂在根路径 `/`，未登录首次访问 `/` 时自动重定向（`303 See Other`）到 `/login`，已登录访问 `/` 直接渲染节点管理首页。
+2. 将登录页独立到 `/login`（含 `GET /login`、`POST /login` 和 `/login/` 尾斜杠 `308` 规范化跳转）；已登录用户访问 `/login` 时自动跳转回 `/`，退出登录（`POST /logout`）后重定向到 `/login?logged_out=1`。
+3. 所有管理子路由与静态资源统一去前缀，使用 `/assets/{name}`、`/settings`、`/nodes/new`、`/nodes/preview`、`/nodes`、`/nodes/delete`、`/logout`、`/export`、`/download/{profile}/{target}`，保持与 `/healthz` 和 `/sub/{profile}` 隔离；旧 `/Happadmin` 与 `/admin` 路径均返回 `404`。
+4. 同步更新 `web/admin.html`、`web/login.html`、`admin_test.go` 与 `README.md`，保留所有会话 Cookie、CSRF 跨源保护、严格 CSP 和鉴权语义。

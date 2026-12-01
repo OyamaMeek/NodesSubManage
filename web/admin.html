@@ -3,152 +3,280 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{if eq .Page "settings"}}设置{{else if eq .Page "import"}}新增节点{{else}}节点管理{{end}} · NodesSubManage</title>
-  <link rel="stylesheet" href="/Happadmin/assets/admin.css">
-  <script src="/Happadmin/assets/admin.js" defer></script>
+  <title>{{if eq .Page "settings"}}设置{{else if eq .Page "import"}}新增节点{{else}}节点管理{{end}} - NodesSubManage</title>
+  <link rel="stylesheet" href="/assets/admin.css">
+  <script src="/assets/admin.js" defer></script>
 </head>
 <body>
   {{$multipleProfiles := gt (len .Profiles) 1}}
-  <header class="topbar">
-    <div class="shell topbar-inner">
-      <a class="brand" href="/Happadmin">NodesSubManage</a>
-      <nav aria-label="管理导航">
-        <a href="/Happadmin"{{if eq .Page "home"}} aria-current="page"{{end}}>节点</a>
-        <a href="/Happadmin/settings"{{if eq .Page "settings"}} aria-current="page"{{end}}>设置</a>
-        <form action="/Happadmin/logout" method="post">
-          <button class="nav-logout" type="submit">退出登录</button>
-        </form>
-      </nav>
-    </div>
-  </header>
+  <div class="app-shell">
+    <aside class="rail">
+      <div class="rail-inner">
+        <a class="brand" href="/">
+          <svg class="brand-glyph" viewBox="0 0 28 28" width="24" height="24" aria-hidden="true">
+            <rect x="2" y="2" width="24" height="24" rx="5" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.32"/>
+            <path d="M8 10h6m0 0l6-3m-6 3l6 8M8 18h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="8" cy="10" r="2.2" fill="currentColor"/>
+            <circle cx="8" cy="18" r="2.2" fill="currentColor" opacity="0.55"/>
+            <circle cx="20" cy="7" r="2.4" class="glyph-signal"/>
+            <circle cx="20" cy="18" r="2.2" fill="currentColor"/>
+          </svg>
+          <span>NodesSubManage</span>
+        </a>
 
-  {{if eq .Page "home"}}
-  <main class="shell">
-    <h1>节点管理</h1>
-    <div class="toolbar">
-      <a class="button primary" href="/Happadmin/nodes/new{{if $multipleProfiles}}?profile={{.Profile}}{{end}}"><span class="plus" aria-hidden="true">+</span>新增节点</a>
-      {{if or .Nodes .Error .UnavailableSources}}
-      <details class="export-menu">
-        <summary class="button">导出<span class="chevron" aria-hidden="true"></span></summary>
-        <div class="export-options">
-          <a href="/Happadmin/download/{{.Profile}}/clash">Clash 格式 <code>.yaml</code></a>
-          <a href="/Happadmin/download/{{.Profile}}/surge">Surge 格式 <code>.conf</code></a>
+        <nav class="rail-nav" aria-label="管理导航">
+          <a href="/"{{if or (eq .Page "home") (eq .Page "import")}} aria-current="page"{{end}}>
+            <svg class="nav-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+              <rect x="3" y="4" width="14" height="4" rx="1.2" stroke="currentColor" stroke-width="1.5"/>
+              <rect x="3" y="12" width="14" height="4" rx="1.2" stroke="currentColor" stroke-width="1.5"/>
+              <circle cx="6.5" cy="6" r="0.9" fill="currentColor"/>
+              <circle cx="6.5" cy="14" r="0.9" fill="currentColor"/>
+            </svg>
+            <span>节点</span>
+          </a>
+          <a href="/settings"{{if eq .Page "settings"}} aria-current="page"{{end}}>
+            <svg class="nav-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+              <line x1="3" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <line x1="3" y1="14" x2="17" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <circle cx="7.5" cy="6" r="2" fill="var(--rail)" stroke="currentColor" stroke-width="1.5"/>
+              <circle cx="13" cy="14" r="2" fill="var(--rail)" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+            <span>设置</span>
+          </a>
+        </nav>
+
+        <div class="rail-footer">
+          <form action="/logout" method="post">
+            <button class="rail-logout" type="submit">
+              <svg class="nav-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+                <path d="M8 4H5a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 5 16h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                <path d="M12.5 6.5 16 10l-3.5 3.5M15.5 10H8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>退出登录</span>
+            </button>
+          </form>
         </div>
-      </details>
-      {{else}}
-      <button type="button" disabled>导出</button>
-      {{end}}
-    </div>
-    <section class="node-panel" id="nodes" aria-labelledby="nodes-title">
-      <div class="panel-heading">
-        <div class="node-heading">
-          <h2 id="nodes-title">已添加节点</h2>
-          {{if not .Error}}<span class="node-count">{{len .Nodes}} 个</span>{{end}}
-        </div>
-        {{if $multipleProfiles}}
-        <form class="profile-picker" action="/Happadmin" method="get">
-          <label for="active-profile">订阅方案</label>
-          <select id="active-profile" name="profile">
-            {{range .Profiles}}<option value="{{.Name}}"{{if eq .Name $.Profile}} selected{{end}}>{{.Name}}</option>{{end}}
-          </select>
-          <button type="submit">切换</button>
-        </form>
-        {{end}}
       </div>
-      {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
-      {{if .Saved}}<p class="notice success" role="status">节点已保存，订阅已更新。</p>{{end}}
-      {{if .Deleted}}<p class="notice success" role="status">节点已删除。</p>{{end}}
-      {{if .UnavailableSources}}<p class="notice warning" role="status">{{.UnavailableSources}} 个来源无法读取。刷新此页可重试。</p>{{end}}
-      {{if .Nodes}}
-      {{template "node-table" .Nodes}}
-      <dialog id="node-delete-dialog" class="node-delete-dialog" aria-labelledby="node-delete-title" aria-describedby="node-delete-description">
-        <h2 id="node-delete-title">删除节点？</h2>
-        <p id="node-delete-description">将 <strong id="node-delete-name"></strong> 从当前订阅移除。</p>
-        <form action="/Happadmin/nodes/delete" method="post" class="actions">
-          <input type="hidden" name="node_token">
-          <input type="hidden" name="confirm" value="1">
-          <button type="button" data-delete-cancel autofocus>取消</button>
-          <button class="danger" type="submit">确认删除</button>
-        </form>
-      </dialog>
-      {{else if not .Error}}
-      <p class="empty-state">{{if .UnavailableSources}}当前没有可显示的节点。{{else}}还没有节点，点击「新增节点」添加。{{end}}</p>
-      {{end}}
-    </section>
-  </main>
-  {{else if eq .Page "import"}}
-  <main class="shell">
-    <div class="form-page">
-      <h1>新增节点</h1>
-      <section class="panel" aria-label="节点分享链接">
-        {{if .Error}}<p class="feedback error" role="alert">{{.Error}}</p>{{end}}
-        {{if .NodeImport.Preview}}
-        <h2>预览节点</h2>
-        <p class="hint">将 {{len .NodeImport.Preview}} 个节点加入 {{if $multipleProfiles}}<strong>{{.Profile}}</strong>{{else}}订阅{{end}}。</p>
-        <div class="preview-table">{{template "node-table" .NodeImport.Preview}}</div>
-        <form action="/Happadmin/nodes" method="post" class="actions">
-          {{if $multipleProfiles}}<input type="hidden" name="profile" value="{{.Profile}}">{{end}}
-          <textarea name="links" hidden>{{.NodeImport.Links}}</textarea>
-          <button class="primary" type="submit">保存节点</button>
-          <button type="submit" formaction="/Happadmin/nodes/preview" name="edit" value="1">返回修改</button>
-          <a class="button" href="/Happadmin{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">取消</a>
-        </form>
-        {{else}}
-        <form action="/Happadmin/nodes/preview" method="post" autocomplete="off">
-          {{if $multipleProfiles}}
-          <label for="node-profile">订阅方案</label>
-          <select class="select-profile" id="node-profile" name="profile" required>
-            <option value="">选择订阅方案</option>
-            {{range .Profiles}}<option value="{{.Name}}"{{if eq .Name $.Profile}} selected{{end}}>{{.Name}}</option>{{end}}
-          </select>
+    </aside>
+
+    {{if eq .Page "home"}}
+    <main class="workspace">
+      <div class="workspace-inner">
+        <header class="page-head">
+          <div class="page-head-copy">
+            <h1>节点管理</h1>
+            <p class="page-lead">查看当前订阅包含的节点，并导出客户端配置文件。</p>
+          </div>
+          <div class="toolbar">
+            <a class="button primary" href="/nodes/new{{if $multipleProfiles}}?profile={{.Profile}}{{end}}">
+              <svg class="btn-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              <span>新增节点</span>
+            </a>
+            {{if or .Nodes .Error .UnavailableSources}}
+            <details class="export-menu">
+              <summary class="button">
+                <span>导出</span>
+                <span class="chevron" aria-hidden="true"></span>
+              </summary>
+              <div class="export-options">
+                <a href="/download/{{.Profile}}/clash"><span>Clash 配置</span><code>.yaml</code></a>
+                <a href="/download/{{.Profile}}/surge"><span>Surge 配置</span><code>.conf</code></a>
+              </div>
+            </details>
+            {{else}}
+            <button class="button" type="button" disabled>导出</button>
+            {{end}}
+          </div>
+        </header>
+
+        {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+        {{if .Saved}}<p class="notice success" role="status">节点已保存，订阅已更新。</p>{{end}}
+        {{if .Deleted}}<p class="notice success" role="status">节点已删除。</p>{{end}}
+        {{if .UnavailableSources}}<p class="notice warning" role="status">{{.UnavailableSources}} 个来源无法读取。刷新此页可重试。</p>{{end}}
+
+        <section class="ledger" id="nodes" aria-labelledby="nodes-title">
+          <div class="ledger-head">
+            <div class="node-heading">
+              <h2 id="nodes-title">已添加节点</h2>
+              {{if not .Error}}<span class="node-count">{{len .Nodes}} 个</span>{{end}}
+            </div>
+            {{if $multipleProfiles}}
+            <form class="profile-picker" action="/" method="get">
+              <label for="active-profile">订阅方案</label>
+              <select id="active-profile" name="profile">
+                {{range .Profiles}}<option value="{{.Name}}"{{if eq .Name $.Profile}} selected{{end}}>{{.Name}}</option>{{end}}
+              </select>
+              <button class="button compact" type="submit">切换</button>
+            </form>
+            {{end}}
+          </div>
+
+          {{if .Nodes}}
+          <div class="table-scroll">{{template "node-table" .Nodes}}</div>
+          <dialog id="node-delete-dialog" class="node-delete-dialog" aria-labelledby="node-delete-title" aria-describedby="node-delete-description">
+            <div class="dialog-body">
+              <h2 id="node-delete-title">删除节点？</h2>
+              <p id="node-delete-description">将 <strong id="node-delete-name"></strong> 从当前订阅移除。</p>
+            </div>
+            <form action="/nodes/delete" method="post" class="dialog-actions">
+              <input type="hidden" name="node_token">
+              <input type="hidden" name="confirm" value="1">
+              <button class="button" type="button" data-delete-cancel autofocus>取消</button>
+              <button class="button danger" type="submit">确认删除</button>
+            </form>
+          </dialog>
+          {{else if not .Error}}
+          <div class="empty-state">
+            <p>{{if .UnavailableSources}}当前没有可显示的节点。{{else}}还没有节点，点击「新增节点」添加。{{end}}</p>
+            {{if not .UnavailableSources}}
+            <a class="button primary" href="/nodes/new{{if $multipleProfiles}}?profile={{.Profile}}{{end}}">新增节点</a>
+            {{end}}
+          </div>
           {{end}}
-          <label for="node-links">节点分享链接</label>
-          <textarea id="node-links" name="links" rows="5" required spellcheck="false" aria-describedby="node-links-help">{{.NodeImport.Links}}</textarea>
-          <p class="hint" id="node-links-help">每行粘贴一条分享链接，解析后确认保存。</p>
-          <div class="actions">
-            <button class="primary" type="submit">解析节点</button>
-            <a class="button" href="/Happadmin{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">取消</a>
+        </section>
+      </div>
+    </main>
+
+    {{else if eq .Page "import"}}
+    <main class="workspace">
+      <div class="workspace-inner narrow">
+        <header class="page-head stacked">
+          <a class="back-link" href="/{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>返回节点列表</span>
+          </a>
+          <div class="page-head-copy">
+            <h1>新增节点</h1>
+            <p class="page-lead">{{if .NodeImport.Preview}}核对解析后的名称、协议与服务器地址，确认无误后保存。{{else}}按行粘贴分享链接，解析预览后再写入订阅。{{end}}</p>
           </div>
-        </form>
-        {{end}}
-      </section>
-    </div>
-  </main>
-  {{else}}
-  <main class="shell">
-    <div class="form-page">
-      <h1>设置</h1>
-      <section class="panel" aria-labelledby="routing-title">
-        <h2 id="routing-title">全局分流</h2>
-        <form action="/Happadmin/settings" method="post">
-          <label for="ini-url">Subconverter INI 直链</label>
-          <input id="ini-url" name="ini_url" type="url" value="{{.INIURL}}" placeholder="{{.DefaultINIURL}}" maxlength="4096" aria-describedby="ini-help">
-          <p class="hint" id="ini-help">填写后应用到所有订阅。留空时优先使用各方案的分流配置，其次使用默认的 HappaConfig。</p>
-          {{if .Error}}<p class="feedback error" role="alert">{{.Error}}</p>{{end}}
-          {{if .Saved}}<p class="feedback success" role="status">设置已保存。</p>{{end}}
-          <button class="primary" type="submit">保存设置</button>
-        </form>
-      </section>
-      <section class="panel" aria-labelledby="subscriptions-title">
-        <h2 id="subscriptions-title">订阅链接</h2>
-        {{range .Profiles}}
-        <div class="subscription">
-          <label for="link-{{.Name}}">{{if $multipleProfiles}}{{.Name}}{{else}}自动识别订阅链接{{end}}</label>
-          <div class="link-row">
-            <input class="subscription-link" id="link-{{.Name}}" type="text" value="{{.Subscription}}" readonly spellcheck="false">
-            <button type="button" data-copy="link-{{.Name}}">复制链接</button>
+        </header>
+
+        {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+
+        <section class="sheet" aria-label="节点分享链接">
+          {{if .NodeImport.Preview}}
+          <div class="sheet-head">
+            <div class="node-heading">
+              <h2>预览节点</h2>
+              <span class="node-count">{{len .NodeImport.Preview}} 个</span>
+            </div>
+            <p class="hint inline-hint">将 {{len .NodeImport.Preview}} 个节点加入 {{if $multipleProfiles}}<strong>{{.Profile}}</strong>{{else}}订阅{{end}}。</p>
           </div>
+          <div class="table-scroll preview-table">{{template "node-table" .NodeImport.Preview}}</div>
+          <form action="/nodes" method="post" class="sheet-footer actions">
+            {{if $multipleProfiles}}<input type="hidden" name="profile" value="{{.Profile}}">{{end}}
+            <textarea name="links" hidden>{{.NodeImport.Links}}</textarea>
+            <button class="button primary" type="submit">保存节点</button>
+            <button class="button" type="submit" formaction="/nodes/preview" name="edit" value="1">返回修改</button>
+            <a class="button ghost" href="/{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">取消</a>
+          </form>
+          {{else}}
+          <form class="import-form" action="/nodes/preview" method="post" autocomplete="off">
+            {{if $multipleProfiles}}
+            <div class="field">
+              <label for="node-profile">订阅方案</label>
+              <select class="select-profile" id="node-profile" name="profile" required>
+                <option value="">选择订阅方案</option>
+                {{range .Profiles}}<option value="{{.Name}}"{{if eq .Name $.Profile}} selected{{end}}>{{.Name}}</option>{{end}}
+              </select>
+            </div>
+            {{end}}
+            <div class="field">
+              <div class="field-label-row">
+                <label for="node-links">节点分享链接</label>
+                <span class="line-counter" id="links-count" aria-live="polite"></span>
+              </div>
+              <textarea id="node-links" name="links" rows="8" required spellcheck="false" placeholder="每行粘贴一条分享链接，例如 vless://、vmess://、trojan://、snell:// 等" aria-describedby="node-links-help">{{.NodeImport.Links}}</textarea>
+              <p class="hint" id="node-links-help">每行粘贴一条分享链接，解析后确认保存。</p>
+            </div>
+            <div class="actions">
+              <button class="button primary" type="submit">解析节点</button>
+              <a class="button ghost" href="/{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">取消</a>
+            </div>
+          </form>
+          {{end}}
+        </section>
+      </div>
+    </main>
+
+    {{else}}
+    <main class="workspace">
+      <div class="workspace-inner medium">
+        <header class="page-head stacked">
+          <div class="page-head-copy">
+            <h1>设置</h1>
+            <p class="page-lead">配置全局分流直链、复制客户端订阅地址以及导出完整 YAML 备份。</p>
+          </div>
+        </header>
+
+        <div class="spec-sheet">
+          <section class="spec-row" aria-labelledby="routing-title">
+            <div class="spec-meta">
+              <h2 id="routing-title">全局分流</h2>
+              <p class="spec-desc">填写后应用到所有订阅。留空时优先使用各方案的分流配置，其次使用默认的 HappaConfig。</p>
+            </div>
+            <div class="spec-body">
+              <form action="/settings" method="post" class="spec-form">
+                <div class="field">
+                  <label for="ini-url">Subconverter INI 直链</label>
+                  <input id="ini-url" name="ini_url" type="url" value="{{.INIURL}}" placeholder="{{.DefaultINIURL}}" maxlength="4096" aria-describedby="ini-help">
+                  <p class="hint" id="ini-help">支持 HTTP 或 HTTPS 直链，留空并保存即恢复方案配置或默认地址。</p>
+                </div>
+                {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+                {{if .Saved}}<p class="notice success" role="status">设置已保存。</p>{{end}}
+                <div class="actions">
+                  <button class="button primary" type="submit">保存设置</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <section class="spec-row" aria-labelledby="subscriptions-title">
+            <div class="spec-meta">
+              <h2 id="subscriptions-title">订阅链接</h2>
+              <p class="spec-desc">客户端拉取时会自动识别 User-Agent 并输出对应的 Clash 或 Surge 配置。</p>
+            </div>
+            <div class="spec-body">
+              <div class="subscription-list">
+                {{range .Profiles}}
+                <div class="subscription">
+                  <label for="link-{{.Name}}">{{if $multipleProfiles}}{{.Name}}{{else}}自动识别订阅链接{{end}}</label>
+                  <div class="link-row">
+                    <input class="subscription-link" id="link-{{.Name}}" type="text" value="{{.Subscription}}" readonly spellcheck="false">
+                    <button class="button" type="button" data-copy="link-{{.Name}}">复制链接</button>
+                  </div>
+                </div>
+                {{end}}
+              </div>
+              <p class="copy-status" role="status" id="copy-status"></p>
+            </div>
+          </section>
+
+          <section class="spec-row" aria-labelledby="backup-title">
+            <div class="spec-meta">
+              <h2 id="backup-title">备份数据</h2>
+              <p class="spec-desc">导出包含全部节点来源、手动新增节点、排除记录与全局设置的 YAML 文件。</p>
+            </div>
+            <div class="spec-body">
+              <div class="actions">
+                <a class="button" href="/export">
+                  <svg class="btn-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                    <path d="M8 2.5v7.5m0 0-3-3m3 3 3-3M3 12.5h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  <span>导出备份 YAML</span>
+                </a>
+              </div>
+            </div>
+          </section>
         </div>
-        {{end}}
-        <p class="copy-status" role="status" id="copy-status"></p>
-      </section>
-      <section class="panel" aria-labelledby="backup-title">
-        <h2 id="backup-title">备份数据</h2>
-        <a class="button" href="/Happadmin/export">导出备份 YAML</a>
-      </section>
-    </div>
-  </main>
-  {{end}}
+      </div>
+    </main>
+    {{end}}
+  </div>
 </body>
 </html>
 
@@ -159,7 +287,9 @@
   <tbody>
     {{range .}}
     <tr>
-      <th scope="row">{{.Name}}</th><td><span class="protocol">{{.Protocol}}</span></td><td><code>{{.Address}}</code></td>
+      <th scope="row">{{.Name}}</th>
+      <td><span class="protocol" data-protocol="{{.Protocol}}">{{.Protocol}}</span></td>
+      <td class="node-address"><code>{{.Address}}</code></td>
       {{if $canDelete}}
       <td class="node-actions-cell">
         <button class="node-delete" type="button" aria-label="删除 {{.Name}}" aria-haspopup="dialog" aria-controls="node-delete-dialog" data-delete-token="{{.DeleteToken}}" data-node-name="{{.Name}}">删除</button>

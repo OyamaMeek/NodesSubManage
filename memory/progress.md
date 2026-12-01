@@ -82,3 +82,16 @@
 - [x] 核对 HK-AK 架构、应用和 Caddy 状态、上一版二进制校验和，以及现有方案的 `rules`。
 - [x] 从 `b53f5f2` 的源码构建、上传并校验 Linux amd64 二进制，备份上一版后部署。
 - [x] 验证回环健康、公网 HTTPS 设置页和现有订阅的两种格式。HK-AK 使用无 `rules` 的测试方案成功读取 HappaConfig 并转换两种格式。
+
+## 前端界面重写
+
+- [x] 盘点 `web/`、`admin.go`、`admin_test.go` 模板契约与 CSP 约束，确定 Anodized Relay Console 设计方案。
+- [x] 重写登录页 `web/login.html`、`web/login.css`、`web/login.js`。
+- [x] 重写管理控制台 `web/admin.html`、`web/admin.css`、`web/admin.js`。
+- [x] 运行 Go 竞态测试、`go vet`、JS 语法检查、Linux amd64 构建及本地浏览器桌面（1280×840）与移动端（390×844）视觉验证，修正移动端顶部双行导航、移动端双行节点台账及设置页复制按钮定宽后复测通过。
+
+## 根目录主界面与 /login 登录跳转
+
+- [x] 更新 HTTP 回归测试覆盖 `/` 未登录跳转 `/login`、已登录渲染主界面、`/login` 登录与退出跳转、去前缀子路由以及旧 `/Happadmin` 路径返回 404，并确认修改前测试失败。
+- [x] 更新 `admin.go`、`web/admin.html` 与 `web/login.html` 实现根路径主界面与 `/login` 路由迁移。
+- [x] 更新 `README.md` 与 `docs/CHANGELOG.md`，运行 `go test -race -count=1 ./...`、`go vet ./...`、`node --check web/admin.js web/login.js`、Linux amd64 构建及本地服务真实 HTTP 流程验证。

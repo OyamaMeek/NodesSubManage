@@ -40,7 +40,7 @@ export NODESUB_ADMIN_TOKEN="$(openssl rand -hex 32)"
 
 健康检查为 `GET /healthz`。客户端可以使用同一个 `/sub/demo?token=<订阅令牌>` 地址。服务按照 User-Agent 为 Surge 返回 `.conf`，为 Clash、Mihomo 及未识别的客户端返回 YAML。也可以显式使用 `/sub/demo/clash` 或 `/sub/demo/surge`。两种地址均支持查询参数 `token` 和 `Authorization: Bearer <订阅令牌>`。通过 URL 令牌订阅的 Surge 配置会附上固定为 Surge 格式的更新地址。
 
-访问 `/Happadmin`，输入用户名 `admin` 和 `NODESUB_ADMIN_TOKEN` 登录。登录成功后写入 24 小时有效的签名 `HttpOnly` 会话 Cookie，并在同一地址显示管理页。管理操作需要管理员会话或 HTTP Basic Auth。未登录访问 `/` 返回 `404`，旧 `/admin` 路径及其子路径也返回 `404`。退出登录后回到 `/Happadmin` 的登录页。
+直接访问根路径 `/` 进入管理主界面。首次打开或未登录访问 `/` 时自动跳转到 `/login`，输入用户名 `admin` 和 `NODESUB_ADMIN_TOKEN` 登录。登录成功后写入 24 小时有效的签名 `HttpOnly` 会话 Cookie，并跳转到 `/`。已登录访问 `/login` 会自动跳回 `/`。管理接口需要管理员会话或 HTTP Basic Auth。退出登录后回到 `/login` 登录页。旧 `/Happadmin` 与 `/admin` 路径及其子路径返回 `404`。
 
 管理首页列出当前订阅的节点。点击「新增节点」，每行粘贴一条分享链接，预览后保存。新增节点随订阅立即更新，服务重启后仍保留。只有一个订阅方案时自动使用该方案。需要配置文件时，从首页的「导出」菜单选择 Clash 或 Surge。
 
@@ -60,7 +60,7 @@ Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.y
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18989:127.0.0.1:18989 user@server
 ```
 
-保持 SSH 会话连接，然后在本机浏览器打开 `http://127.0.0.1:18989/Happadmin`。在登录页输入 `admin` 和服务器 `/etc/nodesub/nodesub.env` 中的 `NODESUB_ADMIN_TOKEN` 登录。
+保持 SSH 会话连接，然后在本机浏览器打开 `http://127.0.0.1:18989/`（首次打开会自动跳转到 `/login`）。在登录页输入 `admin` 和服务器 `/etc/nodesub/nodesub.env` 中的 `NODESUB_ADMIN_TOKEN` 登录。
 
 ### 公网 HTTPS 反向代理
 

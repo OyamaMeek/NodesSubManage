@@ -3,75 +3,111 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>管理员登录 · NodesSubManage</title>
-  <link rel="stylesheet" href="/Happadmin/assets/login.css">
-  <script src="/Happadmin/assets/login.js" defer></script>
+  <title>管理员登录 - NodesSubManage</title>
+  <link rel="stylesheet" href="/assets/login.css">
+  <script src="/assets/login.js" defer></script>
 </head>
 <body>
-  <main class="auth-stage">
-    <section class="auth-card" aria-labelledby="login-title">
-      <header class="auth-header">
-        <div class="brand-row">
-          <span class="brand-mark" aria-hidden="true"></span>
-          <span class="brand-name">NodesSubManage</span>
-        </div>
-        <h1 id="login-title">管理员登录</h1>
-        <p class="subtitle">输入管理员账号与令牌以进入订阅管理页面。</p>
-      </header>
+  <div class="auth-layout">
+    <aside class="auth-aside" aria-label="系统标识">
+      <div class="brand-lockup">
+        <svg class="brand-glyph" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true">
+          <rect x="2" y="2" width="24" height="24" rx="5" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.32"/>
+          <path d="M8 10h6m0 0l6-3m-6 3l6 8M8 18h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="8" cy="10" r="2.2" fill="currentColor"/>
+          <circle cx="8" cy="18" r="2.2" fill="currentColor" opacity="0.55"/>
+          <circle cx="20" cy="7" r="2.4" class="glyph-signal"/>
+          <circle cx="20" cy="18" r="2.2" fill="currentColor"/>
+        </svg>
+        <span class="brand-name">NodesSubManage</span>
+      </div>
 
-      <form class="auth-form" action="/Happadmin" method="post" novalidate>
-        <div class="field">
-          <label for="username">用户名</label>
-          <input
-            id="username"
-            name="username"
-            type="text"
-            value="{{.Username}}"
-            autocomplete="username"
-            autocapitalize="off"
-            spellcheck="false"
-            placeholder="admin"
-            maxlength="64"
-            required
-          >
-        </div>
+      <div class="aside-schematic" aria-hidden="true">
+        <svg class="schematic-svg" viewBox="0 0 320 200" fill="none">
+          <path d="M24 44h64c26 0 32 56 64 56h44" stroke="currentColor" stroke-width="1.25" opacity="0.26"/>
+          <path d="M24 100h172" stroke="currentColor" stroke-width="1.5" class="schematic-active"/>
+          <path d="M24 156h64c26 0 32-56 64-56h44" stroke="currentColor" stroke-width="1.25" opacity="0.26"/>
+          <path d="M220 100h28c16 0 20-34 40-34h8" stroke="currentColor" stroke-width="1.4" class="schematic-active"/>
+          <path d="M220 100h28c16 0 20 34 40 34h8" stroke="currentColor" stroke-width="1.25" opacity="0.45"/>
+          <rect x="196" y="82" width="24" height="36" rx="4" stroke="currentColor" stroke-width="1.4" opacity="0.82"/>
+          <line x1="204" y1="94" x2="212" y2="94" stroke="currentColor" stroke-width="1.4" class="schematic-active"/>
+          <line x1="204" y1="100" x2="212" y2="100" stroke="currentColor" stroke-width="1.4" opacity="0.55"/>
+          <line x1="204" y1="106" x2="212" y2="106" stroke="currentColor" stroke-width="1.4" opacity="0.55"/>
+          <circle cx="24" cy="44" r="3.5" fill="currentColor" opacity="0.4"/>
+          <circle cx="24" cy="100" r="4" class="schematic-dot"/>
+          <circle cx="24" cy="156" r="3.5" fill="currentColor" opacity="0.4"/>
+          <circle cx="296" cy="66" r="4" class="schematic-dot"/>
+          <circle cx="296" cy="134" r="3.5" fill="currentColor" opacity="0.65"/>
+        </svg>
+      </div>
 
-        <div class="field">
-          <label for="password">管理员令牌</label>
-          <div class="password-wrap">
+      <div class="aside-summary">
+        <p class="aside-title">节点汇总与订阅分发控制台</p>
+        <p class="aside-note">统一管理多来源代理节点、分流规则直链，以及 Mihomo 与 Surge 订阅配置。</p>
+      </div>
+    </aside>
+
+    <main class="auth-main">
+      <section class="auth-panel" aria-labelledby="login-title">
+        <header class="auth-header">
+          <h1 id="login-title">管理员登录</h1>
+          <p class="subtitle">输入管理员账号与令牌以进入控制台。</p>
+        </header>
+
+        <form class="auth-form" action="/login" method="post" novalidate>
+          <div class="field">
+            <label for="username">用户名</label>
             <input
-              id="password"
-              name="password"
-              type="password"
-              autocomplete="current-password"
+              id="username"
+              name="username"
+              type="text"
+              value="{{.Username}}"
+              autocomplete="username"
               autocapitalize="off"
               spellcheck="false"
-              placeholder="请输入 NODESUB_ADMIN_TOKEN"
-              maxlength="512"
+              placeholder="admin"
+              maxlength="64"
               required
             >
-            <button
-              class="toggle-visibility"
-              type="button"
-              data-toggle-password
-              aria-controls="password"
-              aria-pressed="false"
-              aria-label="显示管理员令牌"
-            >显示</button>
           </div>
-        </div>
 
-        {{if .Error}}<p class="feedback error" role="alert">{{.Error}}</p>{{end}}
-        {{if .LoggedOut}}<p class="feedback success" role="status">已退出登录。</p>{{end}}
-        <p class="feedback error client-error" role="alert" id="client-error" hidden></p>
+          <div class="field">
+            <label for="password">管理员令牌</label>
+            <div class="password-wrap">
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                autocapitalize="off"
+                spellcheck="false"
+                placeholder="请输入 NODESUB_ADMIN_TOKEN"
+                maxlength="512"
+                required
+              >
+              <button
+                class="toggle-visibility"
+                type="button"
+                data-toggle-password
+                aria-controls="password"
+                aria-pressed="false"
+                aria-label="显示管理员令牌"
+              >显示</button>
+            </div>
+          </div>
 
-        <button class="submit-btn" type="submit" id="submit-btn">登录管理页</button>
-      </form>
+          {{if .Error}}<p class="feedback error" role="alert">{{.Error}}</p>{{end}}
+          {{if .LoggedOut}}<p class="feedback success" role="status">已退出登录。</p>{{end}}
+          <p class="feedback error client-error" role="alert" id="client-error" hidden></p>
 
-      <footer class="auth-footer">
-        <p>登录凭证以签名 HttpOnly Cookie 保存，24 小时后自动失效。</p>
-      </footer>
-    </section>
-  </main>
+          <button class="submit-btn" type="submit" id="submit-btn">登录管理页</button>
+        </form>
+
+        <footer class="auth-footer">
+          <p>登录凭证以签名 HttpOnly Cookie 保存，24 小时后自动失效。</p>
+        </footer>
+      </section>
+    </main>
+  </div>
 </body>
 </html>

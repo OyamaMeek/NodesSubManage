@@ -1,39 +1,44 @@
 :root {
-  color-scheme: dark;
-  --bg: #0c1120;
-  --surface: #151e34;
-  --field: #0f1628;
-  --line: #2d3b59;
-  --line-strong: #465a84;
-  --text: #edf1fc;
-  --muted: #a9b6d4;
-  --accent: #a8b3ff;
-  --accent-hover: #c5cdff;
-  --ok: #a9e6cb;
-  --ok-bg: rgba(169, 230, 203, 0.09);
-  --ok-line: rgba(169, 230, 203, 0.34);
-  --err: #ffc0c0;
-  --err-bg: rgba(255, 130, 130, 0.1);
-  --err-line: rgba(255, 160, 160, 0.38);
-  font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color-scheme: light;
+  --rail: #161f26;
+  --rail-line: rgba(235, 243, 248, 0.08);
+  --rail-ink: #eef3f7;
+  --rail-muted: #93a4b3;
+  --rail-signal: #38bdb4;
+  --sheet: #fbfdfe;
+  --field: #ffffff;
+  --ink: #162029;
+  --ink-muted: #526270;
+  --rule: #d4dce2;
+  --rule-strong: #9fb0bd;
+  --signal: #0a6c67;
+  --signal-hover: #085652;
+  --signal-ring: rgba(10, 108, 103, 0.16);
+  --ok: #146b48;
+  --ok-bg: #effaf4;
+  --ok-rule: #9ed4ba;
+  --err: #b4322a;
+  --err-bg: #fdf2f1;
+  --err-rule: #e6b4b0;
+  --font-sans: "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--font-sans);
   line-height: 1.55;
-  color: var(--text);
-  background: var(--bg);
+  color: var(--ink);
+  background: var(--sheet);
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
 body {
   margin: 0;
   min-height: 100svh;
-  background-color: var(--bg);
-  background-image:
-    radial-gradient(circle at 22% 14%, rgba(168, 179, 255, 0.13), transparent 44%),
-    radial-gradient(circle at 82% 88%, rgba(86, 114, 198, 0.12), transparent 48%),
-    radial-gradient(rgba(169, 182, 212, 0.09) 1px, transparent 1px);
-  background-size: auto, auto, 26px 26px;
+  background: var(--sheet);
+  -webkit-font-smoothing: antialiased;
 }
 
 h1,
@@ -41,65 +46,132 @@ p {
   margin: 0;
 }
 
-.auth-stage {
+.auth-layout {
   min-height: 100svh;
   display: grid;
-  place-items: center;
-  padding: 28px 20px;
+  grid-template-columns: minmax(320px, 0.92fr) minmax(380px, 1.08fr);
 }
 
-.auth-card {
-  width: min(432px, 100%);
-  padding: 30px 28px 24px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-top: 2px solid var(--accent);
-  border-radius: 14px;
-  box-shadow: 0 22px 54px rgba(4, 8, 18, 0.45);
+.auth-aside {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  padding: clamp(32px, 5vw, 56px);
+  color: var(--rail-ink);
+  background-color: var(--rail);
+  background-image:
+    linear-gradient(to right, var(--rail-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--rail-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  border-right: 1px solid #0e151b;
 }
 
-.auth-header {
-  margin-bottom: 24px;
-}
-
-.brand-row {
+.brand-lockup {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  margin-bottom: 18px;
+  gap: 11px;
 }
 
-.brand-mark {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px rgba(168, 179, 255, 0.18);
+.brand-glyph {
+  flex: none;
+  color: var(--rail-ink);
+}
+
+.glyph-signal {
+  fill: var(--rail-signal);
 }
 
 .brand-name {
-  font-size: 0.96rem;
-  font-weight: 700;
+  font-size: 1rem;
+  font-weight: 660;
   letter-spacing: -0.02em;
-  color: var(--text);
+  color: var(--rail-ink);
+}
+
+.aside-schematic {
+  width: min(320px, 100%);
+  color: var(--rail-ink);
+}
+
+.schematic-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.schematic-active {
+  stroke: var(--rail-signal);
+}
+
+.schematic-dot {
+  fill: var(--rail-signal);
+}
+
+.aside-summary {
+  max-width: 34ch;
+  display: grid;
+  gap: 8px;
+}
+
+.aside-title {
+  font-size: 1.02rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--rail-ink);
+}
+
+.aside-note {
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--rail-muted);
+}
+
+.auth-main {
+  display: grid;
+  place-items: center;
+  padding: clamp(32px, 6vw, 64px) clamp(24px, 5vw, 48px);
+  background: var(--sheet);
+}
+
+.auth-panel {
+  width: min(388px, 100%);
+  animation: panel-enter 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.auth-header {
+  margin-bottom: 28px;
 }
 
 h1 {
-  font-size: clamp(1.55rem, 4vw, 1.85rem);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.22;
+  font-size: clamp(1.55rem, 3vw, 1.9rem);
+  font-weight: 680;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: var(--ink);
   margin-bottom: 8px;
 }
 
 .subtitle {
-  color: var(--muted);
   font-size: 0.9rem;
+  color: var(--ink-muted);
 }
 
 .auth-form {
   display: grid;
-  gap: 16px;
+  gap: 18px;
 }
 
 .field {
@@ -110,7 +182,7 @@ h1 {
 label {
   font-size: 0.86rem;
   font-weight: 600;
-  color: var(--text);
+  color: var(--ink);
 }
 
 input {
@@ -118,34 +190,36 @@ input {
   min-width: 0;
   min-height: 44px;
   padding: 9px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
   background: var(--field);
-  color: var(--text);
+  color: var(--ink);
   font: inherit;
-  font-size: 0.9rem;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  font-size: 0.92rem;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 input#password {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
   padding-right: 68px;
 }
 
 input::placeholder {
-  color: var(--muted);
-  opacity: 0.68;
-  font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink-muted);
+  opacity: 0.65;
+  font-family: var(--font-sans);
 }
 
 input:hover {
-  border-color: var(--line-strong);
+  border-color: var(--rule-strong);
 }
 
 input:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--signal);
+  box-shadow: 0 0 0 3px var(--signal-ring);
 }
 
 .password-wrap {
@@ -160,39 +234,43 @@ input:focus {
   min-height: 32px;
   padding: 4px 10px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
-  color: var(--muted);
+  color: var(--ink-muted);
   font: inherit;
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
 }
 
 .toggle-visibility:hover {
-  color: var(--text);
-  background: rgba(168, 179, 255, 0.08);
-  border-color: var(--line);
+  color: var(--ink);
+  background: #eef2f5;
+  border-color: var(--rule);
 }
 
 .feedback {
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  border-left-width: 3px;
   font-size: 0.86rem;
-  line-height: 1.45;
+  line-height: 1.48;
 }
 
 .feedback.error {
   color: var(--err);
   background: var(--err-bg);
-  border: 1px solid var(--err-line);
+  border-color: var(--err-rule);
+  border-left-color: var(--err);
 }
 
 .feedback.success {
   color: var(--ok);
   background: var(--ok-bg);
-  border: 1px solid var(--ok-line);
+  border-color: var(--ok-rule);
+  border-left-color: var(--ok);
 }
 
 .submit-btn {
@@ -200,20 +278,24 @@ input:focus {
   min-height: 44px;
   margin-top: 4px;
   padding: 10px 16px;
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--bg);
+  border: 1px solid var(--signal);
+  border-radius: 6px;
+  background: var(--signal);
+  color: #ffffff;
   font: inherit;
-  font-size: 0.93rem;
-  font-weight: 700;
+  font-size: 0.92rem;
+  font-weight: 620;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 80ms ease, opacity 140ms ease;
 }
 
 .submit-btn:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: var(--signal-hover);
+  border-color: var(--signal-hover);
+}
+
+.submit-btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .submit-btn:disabled {
@@ -222,29 +304,51 @@ input:focus {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--signal);
   outline-offset: 2px;
 }
 
 .auth-footer {
-  margin-top: 22px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.8rem;
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
 }
 
-@media (max-width: 480px) {
-  .auth-stage {
-    padding: 18px 14px;
+@media (max-width: 820px) {
+  .auth-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
   }
 
-  .auth-card {
-    padding: 24px 18px 20px;
+  .auth-aside {
+    gap: 18px;
+    padding: 24px 20px;
+    border-right: 0;
+    border-bottom: 1px solid #0e151b;
+  }
+
+  .aside-schematic {
+    display: none;
+  }
+
+  .aside-summary {
+    max-width: 56ch;
+  }
+
+  .auth-main {
+    align-items: start;
+    padding: 32px 20px 44px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .auth-panel {
+    animation: none;
+  }
+
   *,
   *::before,
   *::after {
