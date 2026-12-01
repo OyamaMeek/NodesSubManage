@@ -202,10 +202,11 @@
 - **实际实现的功能与改动**：
   - 在节点列表中显示确认弹窗，标明节点名称并默认聚焦取消。取消或按 Escape 留在列表，确认才提交删除。
   - Go 竞态测试、`go vet`、前端脚本语法检查和 Linux amd64 构建通过。本地浏览器验证了打开、取消、Escape 和确认。
+  - HK-AK 已发布。公网验证弹窗 HTML、脚本和未经确认的删除请求拒绝，上一版二进制保存在 `/root/nodesub-deploy-4443229.IQxNzg/nodesub-previous`。
 
 - **涉及文件**：
   - `admin.go`、`admin_test.go`、`web/admin.html`、`web/admin.css`、`web/admin.js`、`README.md`、`memory/`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`444322999060554d98507aeb163712726c03a789 fix(admin): confirm node deletion in a dialog`
 
 ---
