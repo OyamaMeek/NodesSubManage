@@ -185,10 +185,11 @@
   - 列表提供逐项删除和确认。网页新增节点直接移除，配置文件和外部订阅中的节点按方案持久排除，列表、下载、订阅和备份应用对应状态。
   - 排除的节点从策略组中移除。分流规则直接引用已删除节点时使用 `REJECT`。删除最后一个节点后可继续新增，下载和订阅响应明确提示方案为空。
   - HTTP 测试覆盖鉴权、取消前状态、重复提交、方案隔离、下载、重启和备份恢复。Go 竞态测试、`go vet`、前端脚本语法检查、Linux amd64 构建和本地浏览器删除流程通过。
+  - HK-AK 已发布，线上验证删除入口、确认页和两种订阅。上一版二进制保存在 `/root/nodesub-deploy-920ce78.SIUdhj/nodesub-previous`。
 
 - **涉及文件**：
   - `admin.go`、`admin_test.go`、`app.go`、`export.go`、`nodes.go`、`settings.go`、`web/admin.html`、`web/admin.css`、`README.md`、`memory/`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`920ce78422bc3852fb2a2c42f17d302ca0cc7fa8 feat(admin): delete nodes from subscription profiles`
 
 ---
