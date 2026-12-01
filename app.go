@@ -24,7 +24,10 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-const maxInputSize = 16 << 20
+const (
+	maxInputSize  = 16 << 20
+	defaultINIURL = "https://document.happanetwork.com/HappaConfig/HappaConfig.ini"
+)
 
 type source struct {
 	Name string `yaml:"name,omitempty"`
@@ -248,7 +251,7 @@ func (a *app) render(ctx context.Context, name, target string) (conversion, erro
 	if err != nil {
 		return conversion{}, err
 	}
-	routing, err := a.loadRouting(ctx, firstNonempty(settings.INIURL, p.Rules))
+	routing, err := a.loadRouting(ctx, firstNonempty(settings.INIURL, p.Rules, defaultINIURL))
 	if err != nil {
 		return conversion{}, err
 	}

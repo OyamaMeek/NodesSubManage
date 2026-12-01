@@ -45,6 +45,7 @@ type adminView struct {
 	UnavailableSources int
 	NodeImport         nodeImportView
 	INIURL             string
+	DefaultINIURL      string
 	Saved              bool
 	Deleted            bool
 	Error              string
@@ -519,6 +520,7 @@ func adminNodeFrom(n node) adminNode {
 }
 
 func (a *app) renderAdmin(w http.ResponseWriter, r *http.Request, status int, view adminView) {
+	view.DefaultINIURL = defaultINIURL
 	for _, name := range a.names() {
 		p := adminProfile{Name: name}
 		if view.Page == "settings" {

@@ -46,7 +46,7 @@ export NODESUB_ADMIN_TOKEN="$(openssl rand -hex 32)"
 
 点击节点行右侧的「删除」，在列表弹窗确认后从当前订阅方案移除该节点。文件和外部订阅仍可供其他方案使用，YAML 备份会保留当前方案的排除记录。分流规则直接引用已删除节点时，该规则使用 `REJECT`。当前方案没有节点时，添加节点后即可重新导出。
 
-顶部「设置」可保存全局 Subconverter INI 直链、复制自动识别订阅链接和导出备份。留空全局直链可恢复各方案的 `rules`。保存的设置立即生效，重启后保留。
+顶部「设置」可保存全局 Subconverter INI 直链、复制自动识别订阅链接和导出备份。全局直链留空时，优先使用各方案的 `rules`，未指定 `rules` 的方案使用默认的 [HappaConfig.ini](https://document.happanetwork.com/HappaConfig/HappaConfig.ini)。保存的设置立即生效，重启后保留。
 
 数据导出生成可作为 `-config` 读取的 `nodesub-data.yaml`，包含当前设置、订阅方案、来源声明和网页添加的节点。环境变量仍由系统提供，外部文件仍通过原引用读取。导出的配置可能包含节点和订阅凭据。
 
@@ -84,6 +84,8 @@ ruleset=Proxy,[]FINAL
 `ruleset` 可使用行内规则、本地文件或 HTTP(S) 地址。规则列表支持 Surge、Quantumult X、`clash-domain`、`clash-ipcidr` 和 `clash-classic`。`!!import:` 可引用策略组和规则列表片段。支持 `select`、`url-test`、`fallback` 和 `load-balance`，节点匹配支持正则、策略引用、`!!GROUP=` 和 `!!GROUPID=`。规则列表依照 INI 顺序展开，`FINAL` 根据格式输出为 `MATCH` 或 `FINAL`。本地相对引用以所在 INI 或导入片段的目录为基准。
 
 也可读取 Subconverter 主配置的 `[proxy_groups]` 和 `[rulesets]` 节。每次导出都会重新读取规则来源。可读取 `ruleset` 尾部的刷新间隔字段，刷新时机由导出请求决定。INI 负责生成策略组和规则，源订阅仅导入节点。Subconverter 的脚本选择器和客户端配置底板不在支持范围内。
+
+默认 HappaConfig 提供策略组，其 `surge_rule_base` 和 `[template]` 中的分流规则属于 Surge 底板。使用此 INI 时，导出结果以 `Proxy` 作为兜底策略。
 
 ## 客户端兼容性
 

@@ -242,3 +242,19 @@
 - **Git 提交**：`f29624780ad22bf0375f2e36178a255ad6024824 fix(admin): redirect the trailing-slash entry`
 
 ---
+
+## [2026-12-01 14:44] 使用 HappaConfig 作为默认 INI
+
+- **需求/问题描述**：
+  > 默认读取 `https://document.happanetwork.com/HappaConfig/HappaConfig.ini`。
+
+- **实际实现的功能与改动**：
+  - 订阅、下载和命令行在全局直链与方案 `rules` 都为空时读取 HappaConfig。设置页显示默认地址。
+  - 使用真实远程 INI 生成两种格式，验证策略组和兜底规则，Mihomo 与 Surge 配置检查均通过。HTTP 回归测试、Go 竞态测试、`go vet`、前端脚本语法检查和 Linux amd64 构建通过。
+
+- **涉及文件**：
+  - `app.go`、`admin.go`、`web/admin.html`、`app_test.go`、`admin_test.go`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

@@ -16,7 +16,9 @@ import (
 const adminTestToken = "example-admin-test-token-0123456789"
 
 func TestAutomaticSubscriptionMatchesClient(t *testing.T) {
-	path := writeFixture(t, t.TempDir(), "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink))
+	dir := t.TempDir()
+	writeMinimalRouting(t, dir)
+	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    rules: routing.ini\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink))
 	app, err := loadApp(path)
 	if err != nil {
 		t.Fatal(err)
@@ -73,6 +75,10 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 		return server
 	}
 	server := newServer(path)
+	res, page := requestAdminTest(t, server, "GET", "/Happadmin/settings", "", nil, true)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, `value="" placeholder="https://document.happanetwork.com/HappaConfig/HappaConfig.ini"`) {
+		t.Fatalf("settings page did not show the HappaConfig default, status %d", res.StatusCode)
+	}
 	for _, route := range []string{"/Happadmin/settings", "/Happadmin/export", "/Happadmin/download/home/clash", "/Happadmin/download/home/surge"} {
 		res, _ := requestAdminTest(t, server, "GET", route, "", map[string]string{"Authorization": "Bearer " + testToken}, false)
 		if res.StatusCode != 401 {
@@ -80,7 +86,7 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 		}
 	}
 	form := url.Values{"ini_url": {upstream.URL + "/fixed.ini"}}.Encode()
-	res, _ := requestAdminTest(t, server, "POST", "/Happadmin/settings", form, map[string]string{"Origin": "https://foreign.example"}, true)
+	res, _ = requestAdminTest(t, server, "POST", "/Happadmin/settings", form, map[string]string{"Origin": "https://foreign.example"}, true)
 	if res.StatusCode != 403 {
 		t.Fatalf("cross-origin update returned %d", res.StatusCode)
 	}
@@ -97,7 +103,7 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 		t.Fatalf("non-HTTP setting returned %d", res.StatusCode)
 	}
 	server = newServer(path)
-	res, page := requestAdminTest(t, server, "GET", "/Happadmin/settings", "", nil, true)
+	res, page = requestAdminTest(t, server, "GET", "/Happadmin/settings", "", nil, true)
 	if res.StatusCode != 200 || !strings.Contains(page, upstream.URL+"/fixed.ini") || !strings.Contains(page, server.URL+"/sub/home?token="+testToken) {
 		t.Fatalf("missing saved URL or subscription in settings page, status %d", res.StatusCode)
 	}
@@ -291,7 +297,8 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
 	dir := t.TempDir()
-	config := fmt.Sprintf("sources:\n  main:\n    node: '%s'\nprofiles:\n  home:\n    token: '%s'\n    sources: [{name: main}]\n  work:\n    token: '%s'\n    sources: [{name: main}]\n", realityLink, testToken, testToken)
+	writeMinimalRouting(t, dir)
+	config := fmt.Sprintf("sources:\n  main:\n    node: '%s'\nprofiles:\n  home:\n    rules: routing.ini\n    token: '%s'\n    sources: [{name: main}]\n  work:\n    rules: routing.ini\n    token: '%s'\n    sources: [{name: main}]\n", realityLink, testToken, testToken)
 	path := writeFixture(t, dir, "profiles.yaml", config)
 	writeFixture(t, dir, "profiles.yaml.settings.json", `{"ini_url":""}`)
 	newServer := func(path string) *httptest.Server {
@@ -383,7 +390,8 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 func TestAdminImportsShadowrocketVMess(t *testing.T) {
 	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
 	dir := t.TempDir()
-	config := fmt.Sprintf("profiles:\n  home:\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink)
+	writeMinimalRouting(t, dir)
+	config := fmt.Sprintf("profiles:\n  home:\n    rules: routing.ini\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink)
 	app, err := loadApp(writeFixture(t, dir, "profiles.yaml", config))
 	if err != nil {
 		t.Fatal(err)

@@ -122,8 +122,8 @@
         <h2 id="routing-title">全局分流</h2>
         <form action="/Happadmin/settings" method="post">
           <label for="ini-url">Subconverter INI 直链</label>
-          <input id="ini-url" name="ini_url" type="url" value="{{.INIURL}}" placeholder="https://example.net/routing.ini" maxlength="4096" aria-describedby="ini-help">
-          <p class="hint" id="ini-help">填写后应用到所有订阅。留空时使用各方案的分流配置。</p>
+          <input id="ini-url" name="ini_url" type="url" value="{{.INIURL}}" placeholder="{{.DefaultINIURL}}" maxlength="4096" aria-describedby="ini-help">
+          <p class="hint" id="ini-help">填写后应用到所有订阅。留空时优先使用各方案的分流配置，其次使用默认的 HappaConfig。</p>
           {{if .Error}}<p class="feedback error" role="alert">{{.Error}}</p>{{end}}
           {{if .Saved}}<p class="feedback success" role="status">设置已保存。</p>{{end}}
           <button class="primary" type="submit">保存设置</button>

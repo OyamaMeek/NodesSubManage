@@ -20,3 +20,4 @@
 - 用浏览器验证删除按钮在原列表打开弹窗，取消或按 Escape 关闭，确认后返回同一方案的列表。HTTP 验证缺少确认字段时不删除。
 - 通过管理 HTTP 接口批量预览和保存 Shadowrocket 与 Base64 JSON 两种 VMess 链接，并检查 Mihomo 和 Surge 保留 WebSocket 路径与 Host、服务器及凭据。无效查询参数或不支持的混淆方式应被拒绝。
 - 验证 `/Happadmin/` 的 GET 与 HEAD 保留查询参数并重定向到 `/Happadmin`。管理功能关闭时返回 404，未注册的下级路径仍返回 404。发布后从公网跟随重定向并检查登录页。
+- 验证设置页在直链为空时显示 HappaConfig 默认地址，显式全局直链覆盖方案 `rules`，清空后重新使用方案 `rules` 或默认地址。从远程默认 INI 导出 Mihomo 和 Surge，检查其中的策略组。

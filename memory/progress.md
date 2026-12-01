@@ -73,3 +73,9 @@
 - [x] 公网与 HTTP 回归测试均复现 `/Happadmin/` 返回 404，公网 `/Happadmin` 返回 200。
 - [x] 登记精确重定向，通过 Go 竞态测试、`go vet` 和 Linux amd64 构建。
 - [x] 已部署至 HK-AK，校验旧版备份与新二进制哈希。公网验证尾斜杠和查询参数、HTTPS 登录及 Shadowrocket VMess 预览。
+
+## HappaConfig 默认 INI
+
+- [x] 设置页回归测试确认默认地址缺失，命令行基线导出仅包含内置 `Proxy` 策略组。
+- [x] 配置 HappaConfig 默认地址，HTTP 测试验证设置页显示及显式直链、方案 `rules` 的优先级。
+- [x] 使用真实 HappaConfig 生成两种格式，Mihomo 和 Surge CLI 配置检查、Go 竞态测试、`go vet`、前端脚本语法检查及 Linux amd64 构建通过。

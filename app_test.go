@@ -57,7 +57,9 @@ func TestConvertConfiguredSources(t *testing.T) {
 const testToken = "test-only-profile-token-0123456789"
 
 func TestSubscriptionRequiresProfileToken(t *testing.T) {
-	path := writeFixture(t, t.TempDir(), "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink))
+	dir := t.TempDir()
+	writeMinimalRouting(t, dir)
+	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    rules: routing.ini\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink))
 	app, err := loadApp(path)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +94,9 @@ func TestSubscriptionRequiresProfileToken(t *testing.T) {
 }
 
 func TestUnsupportedSurgeTransportKeepsMihomoNode(t *testing.T) {
-	path := writeFixture(t, t.TempDir(), "profiles.yaml", "profiles:\n  home:\n    sources:\n      - node: 'trojan://test@192.0.2.20:443?type=grpc&serviceName=svc#gRPC'\n      - node: 'snell://secret@192.0.2.21:443?version=4#Snell'\n")
+	dir := t.TempDir()
+	writeMinimalRouting(t, dir)
+	path := writeFixture(t, dir, "profiles.yaml", "profiles:\n  home:\n    rules: routing.ini\n    sources:\n      - node: 'trojan://test@192.0.2.20:443?type=grpc&serviceName=svc#gRPC'\n      - node: 'snell://secret@192.0.2.21:443?version=4#Snell'\n")
 	var out bytes.Buffer
 	err := run(context.Background(), []string{"convert", "-config", path, "-profile", "home", "-target", "surge"}, &out)
 	if err != nil || !strings.Contains(out.String(), "Snell = snell") || strings.Contains(out.String(), "gRPC =") {
@@ -164,6 +168,7 @@ func TestMixedClientRulesRetainOrderAndReportSkippedEntries(t *testing.T) {
 
 func TestMihomoImportPreservesConnectionOptions(t *testing.T) {
 	dir := t.TempDir()
+	writeMinimalRouting(t, dir)
 	writeFixture(t, dir, "nodes.yaml", `proxies:
   - name: Snell
     type: snell
@@ -182,7 +187,7 @@ func TestMihomoImportPreservesConnectionOptions(t *testing.T) {
       path: /connected
       headers: {Host: example.com}
 `)
-	path := writeFixture(t, dir, "profiles.yaml", "profiles:\n  home:\n    sources:\n      - file: nodes.yaml\n")
+	path := writeFixture(t, dir, "profiles.yaml", "profiles:\n  home:\n    rules: routing.ini\n    sources:\n      - file: nodes.yaml\n")
 	var out bytes.Buffer
 	for _, target := range []string{"clash", "surge"} {
 		out.Reset()
@@ -225,6 +230,11 @@ Native = trojan, 192.0.2.8, 443, password="example, with \"quotes\"", sni=exampl
 	if n.values["password"] != `example, with "quotes"` || strings.Join(stringList(n.values["alpn"]), "/") != "h2/http/1.1" {
 		t.Fatal("quoted values changed during import")
 	}
+}
+
+func writeMinimalRouting(t *testing.T, dir string) {
+	t.Helper()
+	writeFixture(t, dir, "routing.ini", "[custom]\n")
 }
 
 func writeFixture(t *testing.T, dir, name, content string) string {
