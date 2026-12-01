@@ -121,6 +121,6 @@
   - `admin.go`、`admin_test.go`、`app.go`、`settings.go`、`web/admin.html`、`web/admin.css`
   - `README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`c92d83b156f08be796e0973c6d7b35280edc30d4 feat(admin): import nodes into subscription profiles`
 
 ---
