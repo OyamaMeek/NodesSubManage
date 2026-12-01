@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{if eq .Page "settings"}}设置{{else if eq .Page "import"}}新增节点{{else if eq .Page "delete"}}删除节点{{else}}节点管理{{end}} · NodesSubManage</title>
+  <title>{{if eq .Page "settings"}}设置{{else if eq .Page "import"}}新增节点{{else}}节点管理{{end}} · NodesSubManage</title>
   <link rel="stylesheet" href="/Happadmin/assets/admin.css">
   <script src="/Happadmin/assets/admin.js" defer></script>
 </head>
@@ -61,6 +61,16 @@
       {{if .UnavailableSources}}<p class="notice warning" role="status">{{.UnavailableSources}} 个来源无法读取。刷新此页可重试。</p>{{end}}
       {{if .Nodes}}
       {{template "node-table" .Nodes}}
+      <dialog id="node-delete-dialog" class="node-delete-dialog" aria-labelledby="node-delete-title" aria-describedby="node-delete-description">
+        <h2 id="node-delete-title">删除节点？</h2>
+        <p id="node-delete-description">将 <strong id="node-delete-name"></strong> 从当前订阅移除。</p>
+        <form action="/Happadmin/nodes/delete" method="post" class="actions">
+          <input type="hidden" name="node_token">
+          <input type="hidden" name="confirm" value="1">
+          <button type="button" data-delete-cancel autofocus>取消</button>
+          <button class="danger" type="submit">确认删除</button>
+        </form>
+      </dialog>
       {{else if not .Error}}
       <p class="empty-state">{{if .UnavailableSources}}当前没有可显示的节点。{{else}}还没有节点，点击「新增节点」添加。{{end}}</p>
       {{end}}
@@ -101,21 +111,6 @@
           </div>
         </form>
         {{end}}
-      </section>
-    </div>
-  </main>
-  {{else if eq .Page "delete"}}
-  <main class="shell">
-    <div class="form-page">
-      <h1>删除节点</h1>
-      <section class="panel" aria-label="确认删除节点">
-        <p class="hint">从{{if $multipleProfiles}}订阅方案 <strong>{{.Profile}}</strong>{{else}}当前订阅{{end}}删除节点 <strong>{{.DeleteNode.Name}}</strong>。</p>
-        {{if .Error}}<p class="feedback error" role="alert">{{.Error}}</p>{{end}}
-        <form action="/Happadmin/nodes/delete" method="post" class="actions">
-          <input type="hidden" name="node_token" value="{{.DeleteNode.DeleteToken}}">
-          <button class="danger" type="submit" name="confirm" value="1">确认删除</button>
-          <a class="button" href="/Happadmin{{if $multipleProfiles}}?profile={{.Profile}}{{end}}#nodes">取消</a>
-        </form>
       </section>
     </div>
   </main>
@@ -167,10 +162,7 @@
       <th scope="row">{{.Name}}</th><td><span class="protocol">{{.Protocol}}</span></td><td><code>{{.Address}}</code></td>
       {{if $canDelete}}
       <td class="node-actions-cell">
-        <form action="/Happadmin/nodes/delete" method="post">
-          <input type="hidden" name="node_token" value="{{.DeleteToken}}">
-          <button class="node-delete" type="submit" aria-label="删除 {{.Name}}">删除</button>
-        </form>
+        <button class="node-delete" type="button" aria-label="删除 {{.Name}}" aria-haspopup="dialog" aria-controls="node-delete-dialog" data-delete-token="{{.DeleteToken}}" data-node-name="{{.Name}}">删除</button>
       </td>
       {{end}}
     </tr>

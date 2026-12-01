@@ -75,6 +75,14 @@ button:disabled:hover { border-color: var(--line); }
 .node-delete { min-height: 34px; padding: 4px 9px; color: #ffc4c4; }
 .node-delete:hover, .danger:hover { border-color: #ffc4c4; }
 .danger { background: #532c41; border-color: #965c70; color: #ffe2e2; }
+.node-delete-dialog {
+  width: min(400px, calc(100% - 32px)); padding: 22px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--text); box-shadow: 0 16px 48px #090d1b99;
+}
+.node-delete-dialog::backdrop { background: #080d1ac2; }
+.node-delete-dialog p { margin-block: 8px 20px; color: var(--muted); overflow-wrap: anywhere; }
+.node-delete-dialog strong { color: var(--text); }
+.node-delete-dialog .actions { justify-content: flex-end; }
 .protocol { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .81rem; }
 .notice { margin: 0 21px 15px; font-size: .87rem; }
 .empty-state { padding: 35px 21px; border-top: 1px solid var(--line); color: var(--muted); }

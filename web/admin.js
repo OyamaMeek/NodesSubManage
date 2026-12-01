@@ -13,3 +13,19 @@ for (const button of document.querySelectorAll("[data-copy]")) {
     }
   });
 }
+
+const deleteDialog = document.querySelector("#node-delete-dialog");
+if (deleteDialog) {
+  const nodeName = deleteDialog.querySelector("#node-delete-name");
+  const nodeToken = deleteDialog.querySelector("input[name=node_token]");
+
+  for (const button of document.querySelectorAll("[data-delete-token]")) {
+    button.addEventListener("click", () => {
+      nodeName.textContent = button.dataset.nodeName;
+      nodeToken.value = button.dataset.deleteToken;
+      deleteDialog.showModal();
+    });
+  }
+
+  deleteDialog.querySelector("[data-delete-cancel]").addEventListener("click", () => deleteDialog.close());
+}

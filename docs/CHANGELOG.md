@@ -193,3 +193,19 @@
 - **Git 提交**：`920ce78422bc3852fb2a2c42f17d302ca0cc7fa8 feat(admin): delete nodes from subscription profiles`
 
 ---
+
+## [2026-12-01 14:16] 在列表内弹窗确认删除
+
+- **需求/问题描述**：
+  > 点击删除时在当前列表打开小弹窗。
+
+- **实际实现的功能与改动**：
+  - 在节点列表中显示确认弹窗，标明节点名称并默认聚焦取消。取消或按 Escape 留在列表，确认才提交删除。
+  - Go 竞态测试、`go vet`、前端脚本语法检查和 Linux amd64 构建通过。本地浏览器验证了打开、取消、Escape 和确认。
+
+- **涉及文件**：
+  - `admin.go`、`admin_test.go`、`web/admin.html`、`web/admin.css`、`web/admin.js`、`README.md`、`memory/`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

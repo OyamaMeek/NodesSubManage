@@ -200,12 +200,12 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 	deletionForm := func(name string) url.Values {
 		t.Helper()
 		res, page := requestAdminTest(t, server, "GET", "/Happadmin?profile=home", "", nil, true)
-		if res.StatusCode != http.StatusOK || !strings.Contains(page, `action="/Happadmin/nodes/delete"`) || strings.Contains(page, "fixture-secret") || strings.Contains(page, "manual-secret") {
+		if res.StatusCode != http.StatusOK || !strings.Contains(page, `<dialog id="node-delete-dialog"`) || !strings.Contains(page, `action="/Happadmin/nodes/delete"`) || strings.Contains(page, "fixture-secret") || strings.Contains(page, "manual-secret") {
 			t.Fatalf("nodes page returned %d without credential-free delete controls", res.StatusCode)
 		}
 		_, row, found := strings.Cut(page, `<th scope="row">`+name+`</th>`)
 		row, _, _ = strings.Cut(row, "</tr>")
-		_, token, hasToken := strings.Cut(row, `name="node_token" value="`)
+		_, token, hasToken := strings.Cut(row, `data-delete-token="`)
 		token, _, _ = strings.Cut(token, `"`)
 		if !found || !hasToken || token == "" {
 			t.Fatalf("no deletion token for %s", name)
@@ -223,11 +223,10 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 	if res, _ := requestAdminTest(t, server, "POST", deletePath, "node_token=invalid&confirm=1", nil, true); res.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid deletion returned %d", res.StatusCode)
 	}
-	res, page := requestAdminTest(t, server, "POST", deletePath, file.Encode(), nil, true)
-	if res.StatusCode != http.StatusOK || !strings.Contains(page, "File Node") || !strings.Contains(page, "确认删除") {
-		t.Fatalf("delete confirmation returned %d or lacked the target", res.StatusCode)
+	if res, _ := requestAdminTest(t, server, "POST", deletePath, file.Encode(), nil, true); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("unconfirmed deletion returned %d", res.StatusCode)
 	}
-	if _, page = requestAdminTest(t, server, "GET", "/Happadmin?profile=home", "", nil, true); !strings.Contains(page, "File Node") {
+	if _, page := requestAdminTest(t, server, "GET", "/Happadmin?profile=home", "", nil, true); !strings.Contains(page, "File Node") {
 		t.Fatal("unconfirmed deletion changed the list")
 	}
 	confirmDelete := func(form url.Values) {
@@ -240,7 +239,7 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 	}
 	confirmDelete(file)
 	confirmDelete(file)
-	res, page = requestAdminTest(t, server, "GET", "/Happadmin?profile=home&node_deleted=1", "", nil, true)
+	res, page := requestAdminTest(t, server, "GET", "/Happadmin?profile=home&node_deleted=1", "", nil, true)
 	if res.StatusCode != http.StatusOK || strings.Contains(page, "File Node") || !strings.Contains(page, "Manual Node") || !strings.Contains(page, "节点已删除") {
 		t.Fatal("list did not reflect the deletion")
 	}

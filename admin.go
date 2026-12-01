@@ -44,7 +44,6 @@ type adminView struct {
 	Nodes              []adminNode
 	UnavailableSources int
 	NodeImport         nodeImportView
-	DeleteNode         adminNode
 	INIURL             string
 	Saved              bool
 	Deleted            bool
@@ -262,7 +261,11 @@ func (a *app) renderLogin(w http.ResponseWriter, status int, view loginView) {
 
 func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	view := adminView{Page: "home", Profile: query.Get("profile"), Saved: query.Get("nodes_saved") == "1", Deleted: query.Get("node_deleted") == "1"}
+	a.renderNodeList(w, r, http.StatusOK, adminView{Profile: query.Get("profile"), Saved: query.Get("nodes_saved") == "1", Deleted: query.Get("node_deleted") == "1"})
+}
+
+func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int, view adminView) {
+	view.Page = "home"
 	if view.Profile == "" {
 		view.Profile = a.names()[0]
 	}
@@ -274,7 +277,9 @@ func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 	value, err := a.readSettings()
 	if err != nil {
 		slog.Error("read administrator settings", "error", err)
-		view.Error = "无法读取保存的节点。请检查服务日志。"
+		if view.Error == "" {
+			view.Error = "无法读取保存的节点。请检查服务日志。"
+		}
 		a.renderAdmin(w, r, http.StatusInternalServerError, view)
 		return
 	}
@@ -311,7 +316,7 @@ func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 			view.Nodes = append(view.Nodes, row)
 		}
 	}
-	a.renderAdmin(w, r, http.StatusOK, view)
+	a.renderAdmin(w, r, status, view)
 }
 
 func (a *app) showAdminSettings(w http.ResponseWriter, r *http.Request) {
@@ -425,7 +430,7 @@ func (a *app) signNodeDeletion(payload string) []byte {
 
 func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-	if err := r.ParseForm(); err != nil || len(r.PostForm["node_token"]) != 1 || len(r.PostForm["confirm"]) > 1 {
+	if err := r.ParseForm(); err != nil || len(r.PostForm["node_token"]) != 1 || len(r.PostForm["confirm"]) != 1 || r.PostForm.Get("confirm") != "1" {
 		http.Error(w, "invalid node deletion form", http.StatusBadRequest)
 		return
 	}
@@ -440,11 +445,6 @@ func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
 	signature, signatureErr := base64.RawURLEncoding.DecodeString(parts[3])
 	if _, ok := a.profiles[profile]; !ok || nameErr != nil || signatureErr != nil || !hmac.Equal(signature, a.signNodeDeletion(strings.Join(parts[:3], "."))) {
 		http.Error(w, "invalid node deletion token", http.StatusBadRequest)
-		return
-	}
-	view := adminView{Page: "delete", Profile: profile, DeleteNode: adminNode{Name: string(name), DeleteToken: token}}
-	if r.PostForm.Get("confirm") != "1" {
-		a.renderAdmin(w, r, http.StatusOK, view)
 		return
 	}
 	if err := a.changeSettings(func(saved *settings) bool {
@@ -474,8 +474,7 @@ func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
 		return true
 	}); err != nil {
 		slog.Error("delete administrator node", "error", err)
-		view.Error = "未能删除节点。请检查服务的状态目录权限。"
-		a.renderAdmin(w, r, http.StatusInternalServerError, view)
+		a.renderNodeList(w, r, http.StatusInternalServerError, adminView{Profile: profile, Error: "未能删除节点。请检查服务的状态目录权限。"})
 		return
 	}
 	location := adminPath + "?node_deleted=1"
