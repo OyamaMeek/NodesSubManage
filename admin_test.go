@@ -72,37 +72,37 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 		return server
 	}
 	server := newServer(path)
-	for _, route := range []string{"/admin", "/admin/export", "/admin/download/home/clash", "/admin/download/home/surge"} {
+	for _, route := range []string{"/Happadmin/export", "/Happadmin/download/home/clash", "/Happadmin/download/home/surge"} {
 		res, _ := requestAdminTest(t, server, "GET", route, "", map[string]string{"Authorization": "Bearer " + testToken}, false)
 		if res.StatusCode != 401 {
 			t.Fatalf("subscription token accessed %s with status %d", route, res.StatusCode)
 		}
 	}
 	form := url.Values{"ini_url": {upstream.URL + "/fixed.ini"}}.Encode()
-	res, _ := requestAdminTest(t, server, "POST", "/admin/settings", form, map[string]string{"Origin": "https://foreign.example"}, true)
+	res, _ := requestAdminTest(t, server, "POST", "/Happadmin/settings", form, map[string]string{"Origin": "https://foreign.example"}, true)
 	if res.StatusCode != 403 {
 		t.Fatalf("cross-origin update returned %d", res.StatusCode)
 	}
-	res, _ = requestAdminTest(t, server, "POST", "/admin/settings", form, nil, false)
+	res, _ = requestAdminTest(t, server, "POST", "/Happadmin/settings", form, nil, false)
 	if res.StatusCode != 401 {
 		t.Fatalf("unauthorized settings update returned %d", res.StatusCode)
 	}
-	res, _ = requestAdminTest(t, server, "POST", "/admin/settings", form, nil, true)
-	if res.StatusCode != 303 {
-		t.Fatalf("saving settings returned %d", res.StatusCode)
+	res, _ = requestAdminTest(t, server, "POST", "/Happadmin/settings", form, nil, true)
+	if res.StatusCode != 303 || res.Header.Get("Location") != "/Happadmin?saved=1" {
+		t.Fatalf("saving settings returned %d location %q", res.StatusCode, res.Header.Get("Location"))
 	}
-	res, _ = requestAdminTest(t, server, "POST", "/admin/settings", "ini_url=file%3A%2F%2F%2Fetc%2Fhosts", nil, true)
+	res, _ = requestAdminTest(t, server, "POST", "/Happadmin/settings", "ini_url=file%3A%2F%2F%2Fetc%2Fhosts", nil, true)
 	if res.StatusCode != 400 {
 		t.Fatalf("non-HTTP setting returned %d", res.StatusCode)
 	}
 	server = newServer(path)
-	res, page := requestAdminTest(t, server, "GET", "/admin", "", nil, true)
+	res, page := requestAdminTest(t, server, "GET", "/Happadmin", "", nil, true)
 	if res.StatusCode != 200 || !strings.Contains(page, upstream.URL+"/fixed.ini") || !strings.Contains(page, server.URL+"/sub/home?token="+testToken) {
 		t.Fatalf("missing saved URL or subscription in settings page, status %d", res.StatusCode)
 	}
 	for _, tc := range []struct{ path, file, want string }{
-		{"/admin/download/home/clash", "home-clash.yaml", "DOMAIN,fixed.example,DIRECT"},
-		{"/admin/download/work/surge", "work-surge.conf", "DOMAIN,fixed.example,DIRECT\nFINAL,Proxy"},
+		{"/Happadmin/download/home/clash", "home-clash.yaml", "DOMAIN,fixed.example,DIRECT"},
+		{"/Happadmin/download/work/surge", "work-surge.conf", "DOMAIN,fixed.example,DIRECT\nFINAL,Proxy"},
 	} {
 		res, body := requestAdminTest(t, server, "GET", tc.path, "", nil, true)
 		checkAttachment(t, res, tc.file)
@@ -110,7 +110,7 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 			t.Fatalf("invalid full configuration download for %s", tc.file)
 		}
 	}
-	res, backup := requestAdminTest(t, server, "GET", "/admin/export", "", nil, true)
+	res, backup := requestAdminTest(t, server, "GET", "/Happadmin/export", "", nil, true)
 	checkAttachment(t, res, "nodesub-data.yaml")
 	if !strings.Contains(backup, "token_env: NODESUB_SECOND_TEST_TOKEN") || !strings.Contains(backup, "- name: main") || strings.Contains(backup, adminTestToken) {
 		t.Fatal("data export lost source links or disclosed administrator credentials")
@@ -120,7 +120,7 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(body, "DOMAIN,fixed.example,DIRECT") {
 		t.Fatal("exported data could not restore the saved routing")
 	}
-	res, _ = requestAdminTest(t, server, "POST", "/admin/settings", "ini_url=", nil, true)
+	res, _ = requestAdminTest(t, server, "POST", "/Happadmin/settings", "ini_url=", nil, true)
 	if res.StatusCode != 303 {
 		t.Fatalf("clearing settings returned %d", res.StatusCode)
 	}
@@ -155,11 +155,11 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	const first = "trojan://sample@192.0.2.34:443#Imported%20One"
 	const second = "snell://sample@192.0.2.35:443?version=4#Imported%20Two"
 	form := url.Values{"profile": {"home"}, "links": {first + "\r\n\r\n" + second + "\r\n"}}.Encode()
-	res, page := requestAdminTest(t, server, "GET", "/admin", "", cookie, false)
-	if res.StatusCode != http.StatusOK || !strings.Contains(page, `action="/admin/nodes/preview"`) {
+	res, page := requestAdminTest(t, server, "GET", "/Happadmin", "", cookie, false)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, `action="/Happadmin/nodes/preview"`) {
 		t.Fatalf("admin page returned %d without a node import form", res.StatusCode)
 	}
-	for _, route := range []string{"/admin/nodes/preview", "/admin/nodes"} {
+	for _, route := range []string{"/Happadmin/nodes/preview", "/Happadmin/nodes"} {
 		if res, _ := requestAdminTest(t, server, "POST", route, form, nil, false); res.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("unauthenticated request to %s returned %d", route, res.StatusCode)
 		}
@@ -168,17 +168,17 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 			t.Fatalf("cross-origin request to %s returned %d", route, res.StatusCode)
 		}
 	}
-	res, preview := requestAdminTest(t, server, "POST", "/admin/nodes/preview", form, cookie, false)
-	if res.StatusCode != http.StatusOK || !strings.Contains(preview, `action="/admin/nodes"`) || !strings.Contains(preview, "Imported One") || !strings.Contains(preview, "Imported Two") || !strings.Contains(preview, "192.0.2.35:443") || !strings.Contains(preview, ">snell<") {
+	res, preview := requestAdminTest(t, server, "POST", "/Happadmin/nodes/preview", form, cookie, false)
+	if res.StatusCode != http.StatusOK || !strings.Contains(preview, `action="/Happadmin/nodes"`) || !strings.Contains(preview, `formaction="/Happadmin/nodes/preview"`) || !strings.Contains(preview, "Imported One") || !strings.Contains(preview, "Imported Two") || !strings.Contains(preview, "192.0.2.35:443") || !strings.Contains(preview, ">snell<") {
 		t.Fatalf("node preview returned %d without expected confirmation details", res.StatusCode)
 	}
 	invalid := url.Values{"profile": {"home"}, "links": {first + "\ninvalid"}}.Encode()
-	res, invalidPage := requestAdminTest(t, server, "POST", "/admin/nodes", invalid, cookie, false)
+	res, invalidPage := requestAdminTest(t, server, "POST", "/Happadmin/nodes", invalid, cookie, false)
 	if res.StatusCode != http.StatusBadRequest || !strings.Contains(invalidPage, "第 2 行") {
 		t.Fatalf("invalid batch returned %d without its line number", res.StatusCode)
 	}
 	missing := url.Values{"profile": {"missing"}, "links": {first}}.Encode()
-	if res, _ := requestAdminTest(t, server, "POST", "/admin/nodes", missing, cookie, false); res.StatusCode != http.StatusBadRequest {
+	if res, _ := requestAdminTest(t, server, "POST", "/Happadmin/nodes", missing, cookie, false); res.StatusCode != http.StatusBadRequest {
 		t.Fatalf("unknown profile returned %d", res.StatusCode)
 	}
 	res, body := requestAdminTest(t, server, "GET", "/sub/home/clash?token="+testToken, "", nil, false)
@@ -186,12 +186,12 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 		t.Fatal("preview or invalid batch changed the subscription")
 	}
 	for range 2 {
-		res, _ := requestAdminTest(t, server, "POST", "/admin/nodes", form, cookie, false)
-		if res.StatusCode != http.StatusSeeOther || !strings.HasSuffix(res.Header.Get("Location"), "#nodes") {
+		res, _ := requestAdminTest(t, server, "POST", "/Happadmin/nodes", form, cookie, false)
+		if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/Happadmin?nodes_saved=1#nodes" {
 			t.Fatalf("save returned %d, redirect %q", res.StatusCode, res.Header.Get("Location"))
 		}
 	}
-	if res, _ := requestAdminTest(t, server, "POST", "/admin/settings", "ini_url=", cookie, false); res.StatusCode != http.StatusSeeOther {
+	if res, _ := requestAdminTest(t, server, "POST", "/Happadmin/settings", "ini_url=", cookie, false); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("settings update returned %d", res.StatusCode)
 	}
 	assertImported := func(server *httptest.Server) {
@@ -211,7 +211,7 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	}
 	assertImported(server)
 	assertImported(newServer(path))
-	res, backup := requestAdminTest(t, server, "GET", "/admin/export", "", cookie, false)
+	res, backup := requestAdminTest(t, server, "GET", "/Happadmin/export", "", cookie, false)
 	checkAttachment(t, res, "nodesub-data.yaml")
 	assertImported(newServer(writeFixture(t, dir, "restored.yaml", backup)))
 }
@@ -244,9 +244,11 @@ func TestHappadminLoginSessionAndLogout(t *testing.T) {
 	if res.StatusCode != 404 || strings.Contains(body, "Happadmin") {
 		t.Fatalf("unauthenticated root returned %d with body %q", res.StatusCode, body)
 	}
-	res, body = requestAdminTest(t, server, "GET", "/admin", "", nil, false)
-	if res.StatusCode != 401 || res.Header.Get("WWW-Authenticate") != "" || res.Header.Get("Location") != "" || strings.Contains(body, "Happadmin") {
-		t.Fatalf("unauthenticated /admin leaked auth prompt or path: status %d, auth %q, loc %q", res.StatusCode, res.Header.Get("WWW-Authenticate"), res.Header.Get("Location"))
+	for _, path := range []string{"/admin", "/admin/export", "/admin/assets/admin.js"} {
+		res, body = requestAdminTest(t, server, "GET", path, "", nil, false)
+		if res.StatusCode != 404 || res.Header.Get("WWW-Authenticate") != "" || res.Header.Get("Location") != "" || strings.Contains(body, "Happadmin") {
+			t.Fatalf("retired route %s returned status %d, auth %q, loc %q", path, res.StatusCode, res.Header.Get("WWW-Authenticate"), res.Header.Get("Location"))
+		}
 	}
 
 	res, loginPage := requestAdminTest(t, server, "GET", "/Happadmin", "", nil, false)
@@ -276,7 +278,7 @@ func TestHappadminLoginSessionAndLogout(t *testing.T) {
 
 	goodCreds := url.Values{"username": {"admin"}, "password": {adminTestToken}}.Encode()
 	res, _ = requestAdminTest(t, server, "POST", "/Happadmin", goodCreds, map[string]string{"X-Forwarded-Proto": "https"}, false)
-	if res.StatusCode != 303 || res.Header.Get("Location") != "/admin" {
+	if res.StatusCode != 303 || res.Header.Get("Location") != "/Happadmin" {
 		t.Fatalf("valid login returned status %d location %q", res.StatusCode, res.Header.Get("Location"))
 	}
 	var sessionCookie *http.Cookie
@@ -291,38 +293,53 @@ func TestHappadminLoginSessionAndLogout(t *testing.T) {
 	}
 	cookieHeader := map[string]string{"Cookie": sessionCookie.Name + "=" + sessionCookie.Value}
 
-	for _, redirectPath := range []string{"/", "/Happadmin"} {
-		res, _ = requestAdminTest(t, server, "GET", redirectPath, "", cookieHeader, false)
-		if res.StatusCode != 303 || res.Header.Get("Location") != "/admin" {
-			t.Fatalf("authenticated %s returned status %d location %q", redirectPath, res.StatusCode, res.Header.Get("Location"))
+	res, _ = requestAdminTest(t, server, "GET", "/", "", cookieHeader, false)
+	if res.StatusCode != 303 || res.Header.Get("Location") != "/Happadmin" {
+		t.Fatalf("authenticated root returned status %d location %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	if res, _ = requestAdminTest(t, server, "GET", "/admin", "", cookieHeader, false); res.StatusCode != 404 {
+		t.Fatalf("retired route remained accessible with a valid session: status %d", res.StatusCode)
+	}
+	if res, _ = requestAdminTest(t, server, "POST", "/admin/settings", "ini_url=", cookieHeader, false); res.StatusCode != 404 {
+		t.Fatalf("retired settings route remained accessible with a valid session: status %d", res.StatusCode)
+	}
+	res, adminPage := requestAdminTest(t, server, "GET", "/Happadmin", "", cookieHeader, false)
+	if res.StatusCode != 200 || res.Header.Get("Location") != "" || strings.Contains(adminPage, `class="auth-form"`) {
+		t.Fatalf("authenticated /Happadmin returned status %d location %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	for _, link := range []string{
+		`action="/Happadmin/logout"`, `action="/Happadmin/settings"`, `href="/Happadmin/export"`,
+		`href="/Happadmin/download/home/clash"`, `href="/Happadmin/download/home/surge"`,
+		`href="/Happadmin/assets/admin.css"`, `src="/Happadmin/assets/admin.js"`,
+	} {
+		if !strings.Contains(adminPage, link) {
+			t.Errorf("management page missing %s", link)
 		}
 	}
-	res, adminPage := requestAdminTest(t, server, "GET", "/admin", "", cookieHeader, false)
-	if res.StatusCode != 200 || !strings.Contains(adminPage, `action="/admin/logout"`) {
-		t.Fatalf("authenticated /admin failed: status %d", res.StatusCode)
+	for _, asset := range []string{"/Happadmin/assets/admin.css", "/Happadmin/assets/admin.js"} {
+		if res, body = requestAdminTest(t, server, "GET", asset, "", cookieHeader, false); res.StatusCode != 200 || strings.TrimSpace(body) == "" {
+			t.Fatalf("authenticated asset %s returned %d", asset, res.StatusCode)
+		}
 	}
-	if res, _ = requestAdminTest(t, server, "GET", "/admin/assets/admin.css", "", cookieHeader, false); res.StatusCode != 200 {
-		t.Fatalf("authenticated /admin/assets/admin.css returned %d", res.StatusCode)
+	if res, _ = requestAdminTest(t, server, "GET", "/Happadmin/export", "", cookieHeader, false); res.StatusCode != 200 {
+		t.Fatalf("authenticated /Happadmin/export returned %d", res.StatusCode)
 	}
-	if res, _ = requestAdminTest(t, server, "GET", "/admin/export", "", cookieHeader, false); res.StatusCode != 200 {
-		t.Fatalf("authenticated /admin/export returned %d", res.StatusCode)
-	}
-	if res, _ = requestAdminTest(t, server, "POST", "/admin/settings", "ini_url=", cookieHeader, false); res.StatusCode != 303 {
-		t.Fatalf("authenticated /admin/settings returned %d", res.StatusCode)
+	if res, _ = requestAdminTest(t, server, "POST", "/Happadmin/settings", "ini_url=", cookieHeader, false); res.StatusCode != 303 {
+		t.Fatalf("authenticated /Happadmin/settings returned %d", res.StatusCode)
 	}
 
 	tampered := sessionCookie.Value[:len(sessionCookie.Value)-1] + "0"
 	if tampered == sessionCookie.Value {
 		tampered = sessionCookie.Value[:len(sessionCookie.Value)-1] + "1"
 	}
-	if res, _ = requestAdminTest(t, server, "GET", "/admin", "", map[string]string{"Cookie": sessionCookie.Name + "=" + tampered}, false); res.StatusCode != 401 {
+	if res, _ = requestAdminTest(t, server, "GET", "/Happadmin/export", "", map[string]string{"Cookie": sessionCookie.Name + "=" + tampered}, false); res.StatusCode != 401 {
 		t.Fatalf("tampered session cookie returned %d, want 401", res.StatusCode)
 	}
 	expiredToken, err := a.issueAdminSession(time.Now().Add(-adminSessionTTL - time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res, _ = requestAdminTest(t, server, "GET", "/admin", "", map[string]string{"Cookie": adminSessionCookieName + "=" + expiredToken}, false); res.StatusCode != 401 {
+	if res, _ = requestAdminTest(t, server, "GET", "/Happadmin/export", "", map[string]string{"Cookie": adminSessionCookieName + "=" + expiredToken}, false); res.StatusCode != 401 {
 		t.Fatalf("expired session cookie returned %d, want 401", res.StatusCode)
 	}
 
@@ -333,15 +350,15 @@ func TestHappadminLoginSessionAndLogout(t *testing.T) {
 	}
 	rotatedServer := httptest.NewServer(rotatedApp.handler())
 	defer rotatedServer.Close()
-	if res, _ = requestAdminTest(t, rotatedServer, "GET", "/admin", "", cookieHeader, false); res.StatusCode != 401 {
+	if res, _ = requestAdminTest(t, rotatedServer, "GET", "/Happadmin/export", "", cookieHeader, false); res.StatusCode != 401 {
 		t.Fatalf("session survived admin token rotation: status %d", res.StatusCode)
 	}
 
 	crossOriginLogout := map[string]string{"Cookie": sessionCookie.Name + "=" + sessionCookie.Value, "Origin": "https://foreign.example"}
-	if res, _ = requestAdminTest(t, server, "POST", "/admin/logout", "", crossOriginLogout, false); res.StatusCode != 403 {
+	if res, _ = requestAdminTest(t, server, "POST", "/Happadmin/logout", "", crossOriginLogout, false); res.StatusCode != 403 {
 		t.Fatalf("cross-origin logout returned %d, want 403", res.StatusCode)
 	}
-	res, _ = requestAdminTest(t, server, "POST", "/admin/logout", "", cookieHeader, false)
+	res, _ = requestAdminTest(t, server, "POST", "/Happadmin/logout", "", cookieHeader, false)
 	if res.StatusCode != 303 || res.Header.Get("Location") != "/Happadmin?logged_out=1" {
 		t.Fatalf("logout returned status %d location %q", res.StatusCode, res.Header.Get("Location"))
 	}

@@ -40,7 +40,9 @@ export NODESUB_ADMIN_TOKEN="$(openssl rand -hex 32)"
 
 健康检查为 `GET /healthz`。客户端可以使用同一个 `/sub/demo?token=<订阅令牌>` 地址。服务按照 User-Agent 为 Surge 返回 `.conf`，为 Clash、Mihomo 及未识别的客户端返回 YAML。也可以显式使用 `/sub/demo/clash` 或 `/sub/demo/surge`。两种地址均支持查询参数 `token` 和 `Authorization: Bearer <订阅令牌>`。通过 URL 令牌订阅的 Surge 配置会附上固定为 Surge 格式的更新地址。
 
-访问 `/Happadmin`，在前端登录页输入用户名 `admin` 和 `NODESUB_ADMIN_TOKEN` 登录。登录成功后写入 24 小时有效的签名 `HttpOnly` 会话 Cookie 并跳转到 `/admin`，管理页顶部提供退出登录入口。未登录时访问 `/` 返回 `404`，访问 `/admin` 及子路由返回 `401`（仍兼容显式 HTTP Basic Auth 请求）。设置页可保存全局 Subconverter INI 直链、复制自动识别订阅链接、直接下载两种配置文件及导出数据。留空全局直链可恢复各方案的 `rules`。保存的设置立即生效，重启后保留。
+访问 `/Happadmin`，输入用户名 `admin` 和 `NODESUB_ADMIN_TOKEN` 登录。登录成功后写入 24 小时有效的签名 `HttpOnly` 会话 Cookie，并在同一地址显示管理页。管理操作需要管理员会话或 HTTP Basic Auth。未登录访问 `/` 返回 `404`，旧 `/admin` 路径及其子路径也返回 `404`。退出登录后回到 `/Happadmin` 的登录页。
+
+设置页可保存全局 Subconverter INI 直链、复制自动识别订阅链接、下载两种配置文件及导出数据。留空全局直链可恢复各方案的 `rules`。保存的设置立即生效，重启后保留。
 
 在管理页点击「添加节点」，选择订阅方案，每行粘贴一条节点分享链接。点击「解析节点」预览名称、协议和地址，确认后点击「保存节点」。已保存的节点会随该方案的 Mihomo 和 Surge 订阅更新，服务重启后仍然保留。
 

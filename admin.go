@@ -32,7 +32,7 @@ var (
 const (
 	adminSessionCookieName = "nodesub_admin_session"
 	adminSessionTTL        = 24 * time.Hour
-	adminLoginPath         = "/Happadmin"
+	adminPath              = "/Happadmin"
 )
 
 type adminView struct {
@@ -75,37 +75,35 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		setAdminHeaders(w)
 		if a.isAdminAuthenticated(r) {
-			http.Redirect(w, r, "/admin", http.StatusSeeOther)
+			http.Redirect(w, r, adminPath, http.StatusSeeOther)
 			return
 		}
 		http.NotFound(w, r)
 	})
-	mux.HandleFunc("GET "+adminLoginPath, a.withAdminHeaders(a.showLogin))
-	mux.HandleFunc("POST "+adminLoginPath, a.withAdminHeaders(protect.Handler(http.HandlerFunc(a.submitLogin)).ServeHTTP))
-	mux.HandleFunc("GET "+adminLoginPath+"/assets/{name}", a.withAdminHeaders(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET "+adminPath, a.withAdminHeaders(a.showAdminEntry))
+	mux.HandleFunc("POST "+adminPath, a.withAdminHeaders(protect.Handler(http.HandlerFunc(a.submitLogin)).ServeHTTP))
+	mux.HandleFunc("GET "+adminPath+"/assets/{name}", a.withAdminHeaders(func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
-		if name != "login.css" && name != "login.js" {
+		switch name {
+		case "login.css", "login.js":
+		case "admin.css", "admin.js":
+			if !a.isAdminAuthenticated(r) {
+				http.NotFound(w, r)
+				return
+			}
+		default:
 			http.NotFound(w, r)
 			return
 		}
 		http.ServeFileFS(w, r, adminFiles, "web/"+name)
 	}))
-	mux.HandleFunc("GET /admin", a.requireAdmin(a.showAdmin))
-	mux.HandleFunc("POST /admin/settings", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateSettings)).ServeHTTP))
+	mux.HandleFunc("POST "+adminPath+"/settings", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateSettings)).ServeHTTP))
 	nodeImport := a.requireAdmin(protect.Handler(http.HandlerFunc(a.importNodes)).ServeHTTP)
-	mux.HandleFunc("POST /admin/nodes/preview", nodeImport)
-	mux.HandleFunc("POST /admin/nodes", nodeImport)
-	mux.HandleFunc("POST /admin/logout", a.requireAdmin(protect.Handler(http.HandlerFunc(a.logoutAdmin)).ServeHTTP))
-	mux.HandleFunc("GET /admin/export", a.requireAdmin(a.exportData))
-	mux.HandleFunc("GET /admin/download/{profile}/{target}", a.requireAdmin(a.downloadConfig))
-	mux.HandleFunc("GET /admin/assets/{name}", a.requireAdmin(func(w http.ResponseWriter, r *http.Request) {
-		name := r.PathValue("name")
-		if name != "admin.css" && name != "admin.js" {
-			http.NotFound(w, r)
-			return
-		}
-		http.ServeFileFS(w, r, adminFiles, "web/"+name)
-	}))
+	mux.HandleFunc("POST "+adminPath+"/nodes/preview", nodeImport)
+	mux.HandleFunc("POST "+adminPath+"/nodes", nodeImport)
+	mux.HandleFunc("POST "+adminPath+"/logout", a.requireAdmin(protect.Handler(http.HandlerFunc(a.logoutAdmin)).ServeHTTP))
+	mux.HandleFunc("GET "+adminPath+"/export", a.requireAdmin(a.exportData))
+	mux.HandleFunc("GET "+adminPath+"/download/{profile}/{target}", a.requireAdmin(a.downloadConfig))
 }
 
 func setAdminHeaders(w http.ResponseWriter) {
@@ -202,9 +200,9 @@ func isHTTPS(r *http.Request) bool {
 	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
-func (a *app) showLogin(w http.ResponseWriter, r *http.Request) {
+func (a *app) showAdminEntry(w http.ResponseWriter, r *http.Request) {
 	if a.isAdminAuthenticated(r) {
-		http.Redirect(w, r, "/admin", http.StatusSeeOther)
+		a.showAdmin(w, r)
 		return
 	}
 	a.renderLogin(w, http.StatusOK, loginView{
@@ -235,12 +233,12 @@ func (a *app) submitLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setAdminSessionCookie(w, r, token, int(adminSessionTTL.Seconds()))
-	http.Redirect(w, r, "/admin", http.StatusSeeOther)
+	http.Redirect(w, r, adminPath, http.StatusSeeOther)
 }
 
 func (a *app) logoutAdmin(w http.ResponseWriter, r *http.Request) {
 	setAdminSessionCookie(w, r, "", -1)
-	http.Redirect(w, r, adminLoginPath+"?logged_out=1", http.StatusSeeOther)
+	http.Redirect(w, r, adminPath+"?logged_out=1", http.StatusSeeOther)
 }
 
 func (a *app) renderLogin(w http.ResponseWriter, status int, view loginView) {
@@ -281,7 +279,7 @@ func (a *app) updateSettings(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, http.StatusInternalServerError, adminView{INIURL: value.INIURL, Error: "未能保存设置。请检查服务的状态目录权限。"})
 		return
 	}
-	http.Redirect(w, r, "/admin?saved=1", http.StatusSeeOther)
+	http.Redirect(w, r, adminPath+"?saved=1", http.StatusSeeOther)
 }
 
 func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
@@ -297,7 +295,7 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, http.StatusBadRequest, view)
 		return
 	}
-	preview := r.URL.Path == "/admin/nodes/preview"
+	preview := r.URL.Path == adminPath+"/nodes/preview"
 	if preview && r.PostForm.Get("edit") == "1" {
 		a.renderAdmin(w, r, http.StatusOK, view)
 		return
@@ -335,7 +333,7 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, http.StatusInternalServerError, view)
 		return
 	}
-	http.Redirect(w, r, "/admin?nodes_saved=1#nodes", http.StatusSeeOther)
+	http.Redirect(w, r, adminPath+"?nodes_saved=1#nodes", http.StatusSeeOther)
 }
 
 func parseNodeImport(input string) ([]string, []adminNode, error) {

@@ -124,3 +124,19 @@
 - **Git 提交**：`c92d83b156f08be796e0973c6d7b35280edc30d4 feat(admin): import nodes into subscription profiles`
 
 ---
+
+## [2026-12-01 10:52] 统一管理页路径为 /Happadmin
+
+- **需求/问题描述**：
+  > 将管理页路径改为 `/Happadmin`。
+
+- **实际实现的功能与改动**：
+  - `/Happadmin` 根据管理员会话显示登录页或管理页。分流设置、节点导入、配置下载、备份、退出与静态资源均使用该路径前缀。旧 `/admin` 路径返回 404。
+  - Go 竞态测试、`go vet`、前端脚本语法检查和 Linux amd64 构建通过。用本地浏览器验证了登录、节点预览与保存、两种配置下载、备份和退出。
+
+- **涉及文件**：
+  - `admin.go`、`admin_test.go`、`web/admin.html`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

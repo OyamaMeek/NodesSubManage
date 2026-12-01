@@ -23,9 +23,9 @@
 
 ## 前端登录页（/Happadmin）
 
-1. 将管理员浏览器登录入口改为 `/Happadmin`，提供与设置页一致的深蓝夜景前端登录页面，使用独立静态资源路由 `/Happadmin/assets/{name}`，满足严格 CSP。
+1. 用 `/Happadmin` 同时提供登录页和管理页，根据管理员会话状态显示相应页面。管理接口和静态资源统一使用 `/Happadmin` 前缀。
 2. 使用基于 `NODESUB_ADMIN_TOKEN` 派生的 HMAC-SHA256 签名 `HttpOnly` 会话 Cookie 维护登录态，同时兼容显式 HTTP Basic Auth；登录表单和退出操作启用跨源保护。
-3. 未登录访问 `/` 返回 404，未登录访问 `/admin` 及子路由返回 401 且不触发 Basic Auth 弹窗也不跳转到 `/Happadmin`，避免在公网暴露登录入口；已登录访问 `/` 或 `/Happadmin` 重定向到 `/admin`，设置页顶部提供退出登录按钮。
+3. 未登录访问 `/` 返回 404，已登录访问 `/` 跳转到 `/Happadmin`。管理接口继续要求管理员鉴权，旧 `/admin` 路径返回 404。退出登录后回到同一入口的登录页。
 
 ## 添加节点
 

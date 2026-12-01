@@ -21,7 +21,7 @@
 ## 前端登录页（/Happadmin）
 
 - [x] 添加 `/Happadmin` 登录页、Cookie 会话鉴权与退出登录测试用例。
-- [x] 实现后端 `/Happadmin` 路由、HMAC 会话 Cookie 与 `/admin/logout`。
+- [x] 实现管理员登录、HMAC 会话 Cookie 与退出登录。
 - [x] 编写 `web/login.html`、`web/login.css`、`web/login.js` 并更新 `web/admin.html` / `web/admin.css`。
 - [x] 运行竞态测试、`go vet`、JS 语法检查和 Linux amd64 构建，更新文档和开发记录。
 - [x] 将包含 `/Happadmin` 的构建部署到 HK-AK，保留上一个二进制作为恢复点。经公网 HTTPS 验证登录、会话、退出、配置下载及两种订阅格式。
@@ -32,3 +32,9 @@
 - [x] 实现粘贴、预览、保存和按方案持久化，生成订阅和备份时读取已添加的节点。
 - [x] 验证授权、非法输入、重复提交、方案隔离、重启及备份恢复。Go 竞态测试、`go vet`、前端脚本语法检查和 Linux amd64 构建通过。
 - [x] 在本地浏览器验证登录、批量预览、返回修改、保存和两种订阅响应。
+
+## 统一管理路径
+
+- [x] 修改 HTTP 用例并确认原实现登录后会跳离 `/Happadmin`，管理接口尚未迁移。
+- [x] 统一后端路由、跳转和管理页链接。HTTP 竞态测试、`go vet`、前端脚本语法检查及 Linux amd64 构建通过。
+- [x] 在本地浏览器验证登录与退出共用 `/Happadmin`，节点预览与保存、静态资源、两种配置下载和备份使用新路径，旧路径返回 404。
