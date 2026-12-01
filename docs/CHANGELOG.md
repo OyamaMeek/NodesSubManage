@@ -258,3 +258,19 @@
 - **Git 提交**：`f8ca16a265871f3c106cafe0aa541fd2417ff3f5 feat: default to the HappaConfig INI`
 
 ---
+
+## [2026-12-01 14:53] 在 HK-AK 部署 HappaConfig 默认 INI
+
+- **需求/问题描述**：
+  > 将新增 HappaConfig 默认 INI 的版本部署到 HK-AK。
+
+- **实际实现的功能与改动**：
+  - 从 `b53f5f2` 构建 Linux amd64 二进制，原子替换并核对安装文件的 SHA-256 `92b8742851cc3ebdde846008980f6da333b0ac91a453b1d9bd72f55717930999`。上一版保存在 `/root/nodesub-deploy-f8ca16a.U99Xbo/nodesub-previous`。现有方案继续使用其明确配置的 `rules`。
+  - Go 竞态测试通过。应用和 Caddy 均处于运行状态，回环和公网健康检查、HTTPS 管理登录与设置页、已有订阅的 Mihomo 和 Surge 响应均通过。HK-AK 上无 `rules` 的测试方案从真实默认 INI 成功生成两种格式。
+
+- **涉及文件**：
+  - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

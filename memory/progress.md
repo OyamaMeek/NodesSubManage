@@ -79,3 +79,6 @@
 - [x] 设置页回归测试确认默认地址缺失，命令行基线导出仅包含内置 `Proxy` 策略组。
 - [x] 配置 HappaConfig 默认地址，HTTP 测试验证设置页显示及显式直链、方案 `rules` 的优先级。
 - [x] 使用真实 HappaConfig 生成两种格式，Mihomo 和 Surge CLI 配置检查、Go 竞态测试、`go vet`、前端脚本语法检查及 Linux amd64 构建通过。
+- [x] 核对 HK-AK 架构、应用和 Caddy 状态、上一版二进制校验和，以及现有方案的 `rules`。
+- [x] 从 `b53f5f2` 的源码构建、上传并校验 Linux amd64 二进制，备份上一版后部署。
+- [x] 验证回环健康、公网 HTTPS 设置页和现有订阅的两种格式。HK-AK 使用无 `rules` 的测试方案成功读取 HappaConfig 并转换两种格式。
