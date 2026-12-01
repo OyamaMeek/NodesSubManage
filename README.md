@@ -46,6 +46,16 @@ export NODESUB_ADMIN_TOKEN="$(openssl rand -hex 32)"
 
 Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.yaml` 和 `/etc/nodesub/nodesub.env`，将设置写入 `/var/lib/nodesub/settings.json`，默认监听 `127.0.0.1:18989`。手动运行时可通过 `-settings` 指定状态文件，默认使用 `<配置文件>.settings.json`。更新 `profiles.yaml` 后重启服务。反向代理提供 HTTPS 时需转发原始 `Host` 并设置 `X-Forwarded-Proto: https`。
 
+### 从本机访问远程设置页
+
+在本机启动 SSH 端口转发，将 `user@server` 替换为远程主机的 SSH 登录地址。
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18989:127.0.0.1:18989 user@server
+```
+
+保持 SSH 会话连接，然后在本机浏览器打开 `http://127.0.0.1:18989/admin`。使用 `admin` 和服务器 `/etc/nodesub/nodesub.env` 中的 `NODESUB_ADMIN_TOKEN` 登录。
+
 ## Subconverter INI
 
 ```ini
