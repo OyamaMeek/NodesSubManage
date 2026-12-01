@@ -67,6 +67,6 @@
 - **涉及文件**：
   - `deploy/Caddyfile`、`deploy/nodesub-public.service`、`README.md`、`memory/`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`6be4f28656a48c56544d12e0a839f943fa78c603 feat: add public HTTPS reverse proxy deployment`
 
 ---
