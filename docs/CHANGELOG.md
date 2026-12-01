@@ -86,6 +86,6 @@
   - `admin.go`、`admin_test.go`、`web/login.html`、`web/login.css`、`web/login.js`、`web/admin.html`、`web/admin.css`
   - `README.md`、`memory/plan.md`、`memory/verify.md`、`memory/progress.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`0a8fabfd42a02f02d795ec7eef4fc1124a92cf85 feat(admin): add /Happadmin login page and session auth`
 
 ---
