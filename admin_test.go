@@ -175,6 +175,119 @@ func TestAdminHomeListsNodesWithOneProfile(t *testing.T) {
 	}
 }
 
+func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
+	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
+	dir := t.TempDir()
+	writeFixture(t, dir, "nodes.txt", "snell://fixture-secret@192.0.2.10:443?version=4#File%20Node\n")
+	writeFixture(t, dir, "routing.ini", "[custom]\ncustom_proxy_group=Proxy`select`[]File Node`.*\nruleset=File Node,[]DOMAIN,example.test\nruleset=Proxy,[]FINAL\n")
+	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("sources:\n  main:\n    file: nodes.txt\nprofiles:\n  home:\n    token: '%s'\n    rules: routing.ini\n    sources: [{name: main}]\n  work:\n    token: '%s'\n    sources: [{name: main}]\n", testToken, testToken))
+	newServer := func(path string) *httptest.Server {
+		t.Helper()
+		a, err := loadApp(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := httptest.NewServer(a.handler())
+		t.Cleanup(server.Close)
+		return server
+	}
+	server := newServer(path)
+	const manualLink = "trojan://manual-secret@192.0.2.11:443#Manual%20Node"
+	add := url.Values{"profile": {"home"}, "links": {manualLink}}
+	if res, _ := requestAdminTest(t, server, "POST", "/Happadmin/nodes", add.Encode(), nil, true); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("adding the manual node returned %d", res.StatusCode)
+	}
+	deletionForm := func(name string) url.Values {
+		t.Helper()
+		res, page := requestAdminTest(t, server, "GET", "/Happadmin?profile=home", "", nil, true)
+		if res.StatusCode != http.StatusOK || !strings.Contains(page, `action="/Happadmin/nodes/delete"`) || strings.Contains(page, "fixture-secret") || strings.Contains(page, "manual-secret") {
+			t.Fatalf("nodes page returned %d without credential-free delete controls", res.StatusCode)
+		}
+		_, row, found := strings.Cut(page, `<th scope="row">`+name+`</th>`)
+		row, _, _ = strings.Cut(row, "</tr>")
+		_, token, hasToken := strings.Cut(row, `name="node_token" value="`)
+		token, _, _ = strings.Cut(token, `"`)
+		if !found || !hasToken || token == "" {
+			t.Fatalf("no deletion token for %s", name)
+		}
+		return url.Values{"node_token": {token}}
+	}
+	file := deletionForm("File Node")
+	const deletePath = "/Happadmin/nodes/delete"
+	if res, _ := requestAdminTest(t, server, "POST", deletePath, file.Encode(), nil, false); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated deletion returned %d", res.StatusCode)
+	}
+	if res, _ := requestAdminTest(t, server, "POST", deletePath, file.Encode(), map[string]string{"Origin": "https://foreign.example"}, true); res.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross-origin deletion returned %d", res.StatusCode)
+	}
+	if res, _ := requestAdminTest(t, server, "POST", deletePath, "node_token=invalid&confirm=1", nil, true); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid deletion returned %d", res.StatusCode)
+	}
+	res, page := requestAdminTest(t, server, "POST", deletePath, file.Encode(), nil, true)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "File Node") || !strings.Contains(page, "确认删除") {
+		t.Fatalf("delete confirmation returned %d or lacked the target", res.StatusCode)
+	}
+	if _, page = requestAdminTest(t, server, "GET", "/Happadmin?profile=home", "", nil, true); !strings.Contains(page, "File Node") {
+		t.Fatal("unconfirmed deletion changed the list")
+	}
+	confirmDelete := func(form url.Values) {
+		t.Helper()
+		form.Set("confirm", "1")
+		res, _ := requestAdminTest(t, server, "POST", deletePath, form.Encode(), nil, true)
+		if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != "/Happadmin?node_deleted=1&profile=home#nodes" {
+			t.Fatalf("confirmed deletion returned %d location %q", res.StatusCode, res.Header.Get("Location"))
+		}
+	}
+	confirmDelete(file)
+	confirmDelete(file)
+	res, page = requestAdminTest(t, server, "GET", "/Happadmin?profile=home&node_deleted=1", "", nil, true)
+	if res.StatusCode != http.StatusOK || strings.Contains(page, "File Node") || !strings.Contains(page, "Manual Node") || !strings.Contains(page, "节点已删除") {
+		t.Fatal("list did not reflect the deletion")
+	}
+	assertSubscriptions := func(server *httptest.Server) {
+		t.Helper()
+		for _, target := range []string{"clash", "surge"} {
+			res, body := requestAdminTest(t, server, "GET", "/sub/home/"+target+"?token="+testToken, "", nil, false)
+			if res.StatusCode != http.StatusOK || strings.Contains(body, "File Node") || !strings.Contains(body, "Manual Node") || !strings.Contains(body, "DOMAIN,example.test,REJECT") {
+				t.Fatalf("home %s export returned %d with incorrect nodes or rules", target, res.StatusCode)
+			}
+			res, body = requestAdminTest(t, server, "GET", "/sub/work/"+target+"?token="+testToken, "", nil, false)
+			if res.StatusCode != http.StatusOK || !strings.Contains(body, "File Node") {
+				t.Fatalf("work %s export returned %d without its shared node", target, res.StatusCode)
+			}
+		}
+	}
+	assertSubscriptions(server)
+	for _, target := range []string{"clash", "surge"} {
+		res, body := requestAdminTest(t, server, "GET", "/Happadmin/download/home/"+target, "", nil, true)
+		if res.StatusCode != http.StatusOK || strings.Contains(body, "File Node") || !strings.Contains(body, "Manual Node") {
+			t.Fatalf("%s download returned %d with incorrect nodes", target, res.StatusCode)
+		}
+	}
+	assertSubscriptions(newServer(path))
+	res, backup := requestAdminTest(t, server, "GET", "/Happadmin/export", "", nil, true)
+	checkAttachment(t, res, "nodesub-data.yaml")
+	assertSubscriptions(newServer(writeFixture(t, dir, "restored.yaml", backup)))
+	confirmDelete(deletionForm("Manual Node"))
+	res, page = requestAdminTest(t, server, "GET", "/Happadmin?profile=home", "", nil, true)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "还没有节点") {
+		t.Fatalf("empty profile page returned %d without the empty state", res.StatusCode)
+	}
+	res, _ = requestAdminTest(t, server, "GET", "/sub/home/clash?token="+testToken, "", nil, false)
+	if res.StatusCode != http.StatusConflict {
+		t.Fatalf("empty profile export returned %d", res.StatusCode)
+	}
+	res, backup = requestAdminTest(t, server, "GET", "/Happadmin/export", "", nil, true)
+	checkAttachment(t, res, "nodesub-data.yaml")
+	if strings.Contains(backup, manualLink) {
+		t.Fatal("deleted manual node remained in the backup")
+	}
+	if res, _ = requestAdminTest(t, server, "POST", "/Happadmin/nodes", add.Encode(), nil, true); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("re-adding the deleted manual node returned %d", res.StatusCode)
+	}
+	assertSubscriptions(server)
+}
+
 func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
 	dir := t.TempDir()

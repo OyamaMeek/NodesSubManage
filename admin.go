@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"html/template"
@@ -43,8 +44,10 @@ type adminView struct {
 	Nodes              []adminNode
 	UnavailableSources int
 	NodeImport         nodeImportView
+	DeleteNode         adminNode
 	INIURL             string
 	Saved              bool
+	Deleted            bool
 	Error              string
 }
 
@@ -59,7 +62,7 @@ type nodeImportView struct {
 }
 
 type adminNode struct {
-	Name, Protocol, Address string
+	Name, Protocol, Address, DeleteToken string
 }
 
 type loginView struct {
@@ -104,6 +107,7 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+adminPath+"/nodes/new", a.requireAdmin(a.showNodeImport))
 	mux.HandleFunc("POST "+adminPath+"/nodes/preview", nodeImport)
 	mux.HandleFunc("POST "+adminPath+"/nodes", nodeImport)
+	mux.HandleFunc("POST "+adminPath+"/nodes/delete", a.requireAdmin(protect.Handler(http.HandlerFunc(a.deleteNode)).ServeHTTP))
 	mux.HandleFunc("POST "+adminPath+"/logout", a.requireAdmin(protect.Handler(http.HandlerFunc(a.logoutAdmin)).ServeHTTP))
 	mux.HandleFunc("GET "+adminPath+"/export", a.requireAdmin(a.exportData))
 	mux.HandleFunc("GET "+adminPath+"/download/{profile}/{target}", a.requireAdmin(a.downloadConfig))
@@ -258,7 +262,7 @@ func (a *app) renderLogin(w http.ResponseWriter, status int, view loginView) {
 
 func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	view := adminView{Page: "home", Profile: query.Get("profile"), Saved: query.Get("nodes_saved") == "1"}
+	view := adminView{Page: "home", Profile: query.Get("profile"), Saved: query.Get("nodes_saved") == "1", Deleted: query.Get("node_deleted") == "1"}
 	if view.Profile == "" {
 		view.Profile = a.names()[0]
 	}
@@ -276,6 +280,7 @@ func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 	}
 	remoteCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
+	deleted := value.DeletedNodes[view.Profile]
 	for i, source := range value.withImportedSources(view.Profile, p.Sources) {
 		ctx := r.Context()
 		if source.URL != "" || strings.Contains(source.File, "://") {
@@ -287,7 +292,23 @@ func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		for _, n := range nodes {
-			view.Nodes = append(view.Nodes, adminNodeFrom(n))
+			var key string
+			if i < len(p.Sources) {
+				key, err = sourceNodeKey(source, n)
+				if err != nil {
+					slog.Error("identify node for administrator", "source", i+1, "error", err)
+					view.UnavailableSources++
+					break
+				}
+				if _, removed := deleted[key]; removed {
+					continue
+				}
+			} else {
+				key = importedNodeKey(source.Node)
+			}
+			row := adminNodeFrom(n)
+			row.DeleteToken = a.nodeDeletionToken(view.Profile, key, row.Name)
+			view.Nodes = append(view.Nodes, row)
 		}
 	}
 	a.renderAdmin(w, r, http.StatusOK, view)
@@ -367,6 +388,7 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		for _, link := range links {
 			if !slices.Contains(existing, link) {
 				merged = append(merged, link)
+				delete(saved.DeletedNodes[view.Profile], importedNodeKey(link))
 			}
 		}
 		if len(merged) == len(existing) {
@@ -386,6 +408,79 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 	location := adminPath + "?nodes_saved=1"
 	if len(a.profiles) > 1 {
 		location += "&profile=" + view.Profile
+	}
+	http.Redirect(w, r, location+"#nodes", http.StatusSeeOther)
+}
+
+func (a *app) nodeDeletionToken(profile, key, name string) string {
+	payload := profile + "." + key + "." + base64.RawURLEncoding.EncodeToString([]byte(name))
+	return payload + "." + base64.RawURLEncoding.EncodeToString(a.signNodeDeletion(payload))
+}
+
+func (a *app) signNodeDeletion(payload string) []byte {
+	mac := hmac.New(sha256.New, a.sessionSecret())
+	mac.Write([]byte("nodesub-delete-v1\x00" + payload))
+	return mac.Sum(nil)
+}
+
+func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	if err := r.ParseForm(); err != nil || len(r.PostForm["node_token"]) != 1 || len(r.PostForm["confirm"]) > 1 {
+		http.Error(w, "invalid node deletion form", http.StatusBadRequest)
+		return
+	}
+	token := r.PostForm.Get("node_token")
+	parts := strings.Split(token, ".")
+	if len(parts) != 4 {
+		http.Error(w, "invalid node deletion token", http.StatusBadRequest)
+		return
+	}
+	profile, key := parts[0], parts[1]
+	name, nameErr := base64.RawURLEncoding.DecodeString(parts[2])
+	signature, signatureErr := base64.RawURLEncoding.DecodeString(parts[3])
+	if _, ok := a.profiles[profile]; !ok || nameErr != nil || signatureErr != nil || !hmac.Equal(signature, a.signNodeDeletion(strings.Join(parts[:3], "."))) {
+		http.Error(w, "invalid node deletion token", http.StatusBadRequest)
+		return
+	}
+	view := adminView{Page: "delete", Profile: profile, DeleteNode: adminNode{Name: string(name), DeleteToken: token}}
+	if r.PostForm.Get("confirm") != "1" {
+		a.renderAdmin(w, r, http.StatusOK, view)
+		return
+	}
+	if err := a.changeSettings(func(saved *settings) bool {
+		if _, removed := saved.DeletedNodes[profile][key]; removed {
+			return false
+		}
+		if strings.HasPrefix(key, "import-") {
+			links, ok := saved.ImportedNodes[profile]
+			if !ok {
+				return false
+			}
+			remaining := slices.DeleteFunc(links, func(link string) bool {
+				return importedNodeKey(link) == key
+			})
+			if len(remaining) == len(links) {
+				return false
+			}
+			saved.ImportedNodes[profile] = remaining
+		}
+		if saved.DeletedNodes == nil {
+			saved.DeletedNodes = make(map[string]map[string]string)
+		}
+		if saved.DeletedNodes[profile] == nil {
+			saved.DeletedNodes[profile] = make(map[string]string)
+		}
+		saved.DeletedNodes[profile][key] = cleanNodeName(string(name))
+		return true
+	}); err != nil {
+		slog.Error("delete administrator node", "error", err)
+		view.Error = "未能删除节点。请检查服务的状态目录权限。"
+		a.renderAdmin(w, r, http.StatusInternalServerError, view)
+		return
+	}
+	location := adminPath + "?node_deleted=1"
+	if len(a.profiles) > 1 {
+		location += "&profile=" + profile
 	}
 	http.Redirect(w, r, location+"#nodes", http.StatusSeeOther)
 }

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +27,28 @@ var unsupportedNode = errors.New("unsupported node")
 
 func (n node) name() string { return stringValue(n.values["name"]) }
 func (n node) kind() string { return stringValue(n.values["type"]) }
+
+func sourceNodeKey(s source, n node) (string, error) {
+	s.Node = ""
+	data, err := yaml.Marshal(struct {
+		Source source
+		Values map[string]any
+		Surge  []string
+	}{Source: s, Values: n.values, Surge: n.surgeFields})
+	if err != nil {
+		return "", err
+	}
+	return "source-" + nodeDigest(data), nil
+}
+
+func importedNodeKey(link string) string {
+	return "import-" + nodeDigest([]byte(link))
+}
+
+func nodeDigest(data []byte) string {
+	hash := sha256.Sum256(data)
+	return hex.EncodeToString(hash[:])
+}
 
 func parseNodes(data []byte) ([]node, int, error) {
 	content := strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))

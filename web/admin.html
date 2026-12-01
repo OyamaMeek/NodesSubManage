@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{if eq .Page "settings"}}设置{{else if eq .Page "import"}}新增节点{{else}}节点管理{{end}} · NodesSubManage</title>
+  <title>{{if eq .Page "settings"}}设置{{else if eq .Page "import"}}新增节点{{else if eq .Page "delete"}}删除节点{{else}}节点管理{{end}} · NodesSubManage</title>
   <link rel="stylesheet" href="/Happadmin/assets/admin.css">
   <script src="/Happadmin/assets/admin.js" defer></script>
 </head>
@@ -27,6 +27,7 @@
     <h1>节点管理</h1>
     <div class="toolbar">
       <a class="button primary" href="/Happadmin/nodes/new{{if $multipleProfiles}}?profile={{.Profile}}{{end}}"><span class="plus" aria-hidden="true">+</span>新增节点</a>
+      {{if or .Nodes .Error .UnavailableSources}}
       <details class="export-menu">
         <summary class="button">导出<span class="chevron" aria-hidden="true"></span></summary>
         <div class="export-options">
@@ -34,6 +35,9 @@
           <a href="/Happadmin/download/{{.Profile}}/surge">Surge 格式 <code>.conf</code></a>
         </div>
       </details>
+      {{else}}
+      <button type="button" disabled>导出</button>
+      {{end}}
     </div>
     <section class="node-panel" id="nodes" aria-labelledby="nodes-title">
       <div class="panel-heading">
@@ -53,6 +57,7 @@
       </div>
       {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
       {{if .Saved}}<p class="notice success" role="status">节点已保存，订阅已更新。</p>{{end}}
+      {{if .Deleted}}<p class="notice success" role="status">节点已删除。</p>{{end}}
       {{if .UnavailableSources}}<p class="notice warning" role="status">{{.UnavailableSources}} 个来源无法读取。刷新此页可重试。</p>{{end}}
       {{if .Nodes}}
       {{template "node-table" .Nodes}}
@@ -99,6 +104,21 @@
       </section>
     </div>
   </main>
+  {{else if eq .Page "delete"}}
+  <main class="shell">
+    <div class="form-page">
+      <h1>删除节点</h1>
+      <section class="panel" aria-label="确认删除节点">
+        <p class="hint">从{{if $multipleProfiles}}订阅方案 <strong>{{.Profile}}</strong>{{else}}当前订阅{{end}}删除节点 <strong>{{.DeleteNode.Name}}</strong>。</p>
+        {{if .Error}}<p class="feedback error" role="alert">{{.Error}}</p>{{end}}
+        <form action="/Happadmin/nodes/delete" method="post" class="actions">
+          <input type="hidden" name="node_token" value="{{.DeleteNode.DeleteToken}}">
+          <button class="danger" type="submit" name="confirm" value="1">确认删除</button>
+          <a class="button" href="/Happadmin{{if $multipleProfiles}}?profile={{.Profile}}{{end}}#nodes">取消</a>
+        </form>
+      </section>
+    </div>
+  </main>
   {{else}}
   <main class="shell">
     <div class="form-page">
@@ -138,11 +158,22 @@
 </html>
 
 {{define "node-table"}}
+{{$canDelete := (index . 0).DeleteToken}}
 <table class="node-table">
-  <thead><tr><th scope="col">节点名称</th><th scope="col">协议</th><th scope="col">地址</th></tr></thead>
+  <thead><tr><th scope="col">节点名称</th><th scope="col">协议</th><th scope="col">地址</th>{{if $canDelete}}<th class="node-actions-cell" scope="col">操作</th>{{end}}</tr></thead>
   <tbody>
     {{range .}}
-    <tr><th scope="row">{{.Name}}</th><td><span class="protocol">{{.Protocol}}</span></td><td><code>{{.Address}}</code></td></tr>
+    <tr>
+      <th scope="row">{{.Name}}</th><td><span class="protocol">{{.Protocol}}</span></td><td><code>{{.Address}}</code></td>
+      {{if $canDelete}}
+      <td class="node-actions-cell">
+        <form action="/Happadmin/nodes/delete" method="post">
+          <input type="hidden" name="node_token" value="{{.DeleteToken}}">
+          <button class="node-delete" type="submit" aria-label="删除 {{.Name}}">删除</button>
+        </form>
+      </td>
+      {{end}}
+    </tr>
     {{end}}
   </tbody>
 </table>

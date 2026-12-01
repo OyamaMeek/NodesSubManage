@@ -57,6 +57,7 @@ type app struct {
 }
 
 var profileID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
+var errNoNodesRemaining = errors.New("no nodes remain in this profile")
 
 func loadApp(path string) (*app, error) {
 	path, err := filepath.Abs(path)
@@ -184,6 +185,10 @@ func (a *app) subscription(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) writeConfiguration(w http.ResponseWriter, r *http.Request, name, target, filename, managedURL string) {
 	result, err := a.render(r.Context(), name, target)
+	if errors.Is(err, errNoNodesRemaining) {
+		http.Error(w, errNoNodesRemaining.Error(), http.StatusConflict)
+		return
+	}
 	if err != nil {
 		slog.Error("subscription generation failed", "profile", name, "target", target, "error", err)
 		http.Error(w, "unable to generate subscription", http.StatusBadGateway)
@@ -249,15 +254,35 @@ func (a *app) render(ctx context.Context, name, target string) (conversion, erro
 	}
 	var nodes []node
 	var skipped int
+	deleted := settings.DeletedNodes[name]
 	for i, s := range settings.withImportedSources(name, p.Sources) {
 		parsed, ignored, err := a.loadSourceNodes(ctx, s, i)
 		if err != nil {
 			return conversion{}, err
 		}
 		skipped += ignored
-		nodes = append(nodes, parsed...)
+		if i >= len(p.Sources) || len(deleted) == 0 {
+			nodes = append(nodes, parsed...)
+			continue
+		}
+		for _, n := range parsed {
+			key, err := sourceNodeKey(s, n)
+			if err != nil {
+				return conversion{}, fmt.Errorf("identify node in source %d: %w", i+1, err)
+			}
+			if _, removed := deleted[key]; !removed {
+				nodes = append(nodes, n)
+			}
+		}
 	}
-	return routing.render(ctx, target, nodes, skipped)
+	if len(nodes) == 0 && len(deleted) > 0 {
+		return conversion{}, errNoNodesRemaining
+	}
+	deletedNames := make(map[string]bool, len(deleted))
+	for _, name := range deleted {
+		deletedNames[name] = true
+	}
+	return routing.render(ctx, target, nodes, skipped, deletedNames)
 }
 
 func (a *app) loadSourceNodes(ctx context.Context, s source, index int) ([]node, int, error) {

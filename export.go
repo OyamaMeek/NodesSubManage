@@ -34,7 +34,7 @@ type clashConfig struct {
 	Rules       []string         `yaml:"rules"`
 }
 
-func (r routing) render(ctx context.Context, target string, input []node, skipped int) (conversion, error) {
+func (r routing) render(ctx context.Context, target string, input []node, skipped int, deletedNames map[string]bool) (conversion, error) {
 	if len(r.groups) == 0 {
 		r.groups = []proxyGroup{{name: "Proxy", kind: "select", selectors: []selector{{}, {literal: "DIRECT"}}}}
 	}
@@ -49,6 +49,9 @@ func (r routing) render(ctx context.Context, target string, input []node, skippe
 	var surgeLines []string
 	nodeNames := map[string]bool{}
 	excluded := map[string]bool{}
+	for name := range deletedNames {
+		excluded[name] = true
+	}
 	for _, n := range input {
 		if err := ctx.Err(); err != nil {
 			return conversion{}, err
@@ -87,7 +90,7 @@ func (r routing) render(ctx context.Context, target string, input []node, skippe
 	if err != nil {
 		return conversion{}, err
 	}
-	rules, skippedRules, err := renderRules(r.rules, groups[0].name, target, groupNames, nodeNames)
+	rules, skippedRules, err := renderRules(r.rules, groups[0].name, target, groupNames, nodeNames, deletedNames)
 	if err != nil {
 		return conversion{}, err
 	}
@@ -168,7 +171,7 @@ func resolveGroups(ctx context.Context, groups []proxyGroup, nodes []node, group
 	return resolved, nil
 }
 
-func renderRules(rules []routeRule, defaultPolicy, target string, groupNames, nodeNames map[string]bool) ([]string, int, error) {
+func renderRules(rules []routeRule, defaultPolicy, target string, groupNames, nodeNames, deletedNames map[string]bool) ([]string, int, error) {
 	var out []string
 	var skipped int
 	catchAll := "MATCH"
@@ -177,7 +180,10 @@ func renderRules(rules []routeRule, defaultPolicy, target string, groupNames, no
 	}
 	for i, rule := range rules {
 		if !groupNames[rule.policy] && !nodeNames[rule.policy] && !builtinPolicy(rule.policy) {
-			return nil, skipped, fmt.Errorf("rule %d references unknown policy %q", i+1, rule.policy)
+			if !deletedNames[rule.policy] {
+				return nil, skipped, fmt.Errorf("rule %d references unknown policy %q", i+1, rule.policy)
+			}
+			rule.policy = "REJECT"
 		}
 		policy := normalizePolicy(rule.policy)
 		if rule.kind == "MATCH" {

@@ -37,6 +37,8 @@ button, .button {
   white-space: nowrap; cursor: pointer;
 }
 button:hover, .button:hover { border-color: var(--accent); }
+button:disabled { opacity: .58; cursor: default; }
+button:disabled:hover { border-color: var(--line); }
 .primary { border-color: var(--accent); background: var(--accent); color: var(--background); }
 .primary:hover { background: #c5cdff; }
 .plus { font-size: 1.15rem; line-height: 1; }
@@ -69,6 +71,10 @@ button:hover, .button:hover { border-color: var(--accent); }
 .node-table thead th:nth-child(2) { width: 20%; }
 .node-table thead th:nth-child(3) { width: 35%; }
 .node-table tbody th { font-size: .92rem; font-weight: 620; }
+.node-table :is(th, td).node-actions-cell { width: 98px; text-align: end; }
+.node-delete { min-height: 34px; padding: 4px 9px; color: #ffc4c4; }
+.node-delete:hover, .danger:hover { border-color: #ffc4c4; }
+.danger { background: #532c41; border-color: #965c70; color: #ffe2e2; }
 .protocol { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .81rem; }
 .notice { margin: 0 21px 15px; font-size: .87rem; }
 .empty-state { padding: 35px 21px; border-top: 1px solid var(--line); color: var(--muted); }
@@ -107,5 +113,6 @@ textarea { resize: vertical; }
   .node-table :is(th, td):first-child { padding-inline-start: 15px; }
   .node-table thead th:nth-child(2) { width: 25%; }
   .node-table thead th:nth-child(3) { width: 36%; }
+  .node-table :is(th, td).node-actions-cell { width: 67px; }
   .notice { margin-inline: 15px; }
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -12,8 +13,9 @@ import (
 )
 
 type settings struct {
-	INIURL        string              `json:"ini_url" yaml:"ini_url,omitempty"`
-	ImportedNodes map[string][]string `json:"imported_nodes,omitempty" yaml:"-"`
+	INIURL        string                       `json:"ini_url" yaml:"ini_url,omitempty"`
+	ImportedNodes map[string][]string          `json:"imported_nodes,omitempty" yaml:"-"`
+	DeletedNodes  map[string]map[string]string `json:"deleted_nodes,omitempty" yaml:"deleted_nodes,omitempty"`
 }
 
 func (s settings) withImportedSources(profile string, sources []source) []source {
@@ -38,7 +40,12 @@ func (s settings) validate() error {
 func (a *app) readSettings() (settings, error) {
 	data, err := os.ReadFile(a.settingsPath)
 	if errors.Is(err, os.ErrNotExist) {
-		return a.config.Settings, nil
+		value := a.config.Settings
+		value.DeletedNodes = maps.Clone(value.DeletedNodes)
+		for name, nodes := range value.DeletedNodes {
+			value.DeletedNodes[name] = maps.Clone(nodes)
+		}
+		return value, nil
 	}
 	if err != nil {
 		return settings{}, fmt.Errorf("read settings: %w", err)
