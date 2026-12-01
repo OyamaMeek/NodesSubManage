@@ -50,6 +50,6 @@
 - **涉及文件**：
   - `README.md`、`memory/gotchas.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`6ed2ede8715c782595f7e64cd99ccaaae4c2d3bb docs: document SSH access to the admin page`
 
 ---
