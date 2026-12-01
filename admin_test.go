@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"io"
 	"mime"
@@ -377,6 +378,54 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	res, backup := requestAdminTest(t, server, "GET", "/Happadmin/export", "", cookie, false)
 	checkAttachment(t, res, "nodesub-data.yaml")
 	assertImported(newServer(writeFixture(t, dir, "restored.yaml", backup)))
+}
+
+func TestAdminImportsShadowrocketVMess(t *testing.T) {
+	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
+	dir := t.TempDir()
+	config := fmt.Sprintf("profiles:\n  home:\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink)
+	app, err := loadApp(writeFixture(t, dir, "profiles.yaml", config))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(app.handler())
+	defer server.Close()
+
+	const uuid = "12345678-1234-4234-8234-123456789abc"
+	shadowrocket := "vmess://" + base64.RawURLEncoding.EncodeToString([]byte("auto:"+uuid+"@192.0.2.42:80"))
+	jsonLink := "vmess://" + base64.StdEncoding.EncodeToString([]byte(`{"ps":"JSON VMess","add":"192.0.2.43","port":"443","id":"23456789-1234-4234-8234-123456789abc"}`))
+	links := shadowrocket + "?path=%2Findex&remarks=Shadowrocket%20VMess&obfsParam=ws.example.com&obfs=websocket&alterId=0\n" + jsonLink
+	form := url.Values{"links": {links}}.Encode()
+	res, page := requestAdminTest(t, server, "POST", "/Happadmin/nodes/preview", form, nil, true)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "Shadowrocket VMess") || !strings.Contains(page, "192.0.2.42:80") || !strings.Contains(page, "JSON VMess") {
+		t.Fatalf("VMess preview returned %d without both nodes", res.StatusCode)
+	}
+	if res, _ = requestAdminTest(t, server, "POST", "/Happadmin/nodes", form, nil, true); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("VMess save returned %d", res.StatusCode)
+	}
+	for _, tc := range []struct {
+		format string
+		fields []string
+	}{
+		{"clash", []string{"name: Shadowrocket VMess", "server: 192.0.2.42", "port: 80", "uuid: " + uuid, "alterId: 0", "cipher: auto", "network: ws", "path: /index", "Host: ws.example.com", "name: JSON VMess"}},
+		{"surge", []string{"Shadowrocket VMess = vmess, 192.0.2.42, 80", "username=" + uuid, "vmess-aead=true", "encrypt-method=aes-128-gcm", "ws-path=/index", "ws-headers=Host:ws.example.com", "JSON VMess = vmess"}},
+	} {
+		res, body := requestAdminTest(t, server, "GET", "/sub/home/"+tc.format+"?token="+testToken, "", nil, false)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s subscription returned %d", tc.format, res.StatusCode)
+		}
+		for _, field := range tc.fields {
+			if !strings.Contains(body, field) {
+				t.Errorf("%s subscription missing %q", tc.format, field)
+			}
+		}
+	}
+	for _, query := range []string{"obfs=unsupported", "alterId=-1", "path=%zz"} {
+		invalid := url.Values{"links": {shadowrocket + "?" + query}}.Encode()
+		if res, _ := requestAdminTest(t, server, "POST", "/Happadmin/nodes/preview", invalid, nil, true); res.StatusCode != http.StatusBadRequest {
+			t.Errorf("VMess preview with %q returned %d, want 400", query, res.StatusCode)
+		}
+	}
 }
 
 func TestHappadminLoginSessionAndLogout(t *testing.T) {

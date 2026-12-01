@@ -309,29 +309,79 @@ func parseLink(link string) (node, error) {
 }
 
 func parseVMess(raw string) (node, error) {
-	encoded, fragment, _ := strings.Cut(raw, "#")
+	head, fragment, _ := strings.Cut(raw, "#")
+	encoded, query, hasQuery := strings.Cut(head, "?")
 	data, err := decodeBase64(encoded)
 	if err != nil {
 		return node{}, errors.New("invalid VMess Base64 link")
+	}
+	name, _ := url.PathUnescape(fragment)
+	if hasQuery {
+		return parseShadowrocketVMess(string(data), query, name)
 	}
 	var body map[string]any
 	if err := json.Unmarshal(data, &body); err != nil || body == nil {
 		return node{}, errors.New("invalid VMess JSON link")
 	}
 	field := func(key string) string { return stringValue(body[key]) }
-	alterID, err := strconv.Atoi(firstNonempty(field("aid"), "0"))
-	if err != nil || alterID < 0 {
-		return node{}, errors.New("invalid VMess alterId")
-	}
-	name, _ := url.PathUnescape(fragment)
 	v := map[string]any{
-		"name": firstNonempty(field("ps"), name), "type": "vmess", "server": field("add"),
-		"port": field("port"), "uuid": field("id"), "alterId": alterID, "cipher": firstNonempty(field("scy"), "auto"), "udp": true,
+		"name": firstNonempty(field("ps"), name), "server": field("add"), "port": field("port"),
+		"uuid": field("id"), "cipher": firstNonempty(field("scy"), "auto"),
 	}
 	q := url.Values{
 		"type": {field("net")}, "path": {field("path")}, "host": {field("host")}, "headerType": {field("type")},
 		"security": {field("tls")}, "sni": {field("sni")}, "alpn": {field("alpn")}, "fp": {field("fp")},
 	}
+	return finalizeVMess(v, q, field("aid"))
+}
+
+func parseShadowrocketVMess(authority, query, name string) (node, error) {
+	credentials, endpoint, hasEndpoint := cutLast(authority, "@")
+	cipher, uuid, hasUUID := strings.Cut(credentials, ":")
+	if !hasEndpoint || !hasUUID || cipher == "" || uuid == "" || strings.ContainsAny(uuid, "@:\t\r\n ") {
+		return node{}, errors.New("invalid Shadowrocket VMess authority")
+	}
+	server, port, err := net.SplitHostPort(endpoint)
+	if err != nil {
+		return node{}, errors.New("invalid VMess server or port")
+	}
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		return node{}, errors.New("invalid VMess link options")
+	}
+	var network, path, host string
+	switch q.Get("obfs") {
+	case "websocket", "ws":
+		network, path, host = "ws", q.Get("path"), q.Get("obfsParam")
+	case "":
+		network, path, host = q.Get("network"), firstNonempty(q.Get("wspath"), q.Get("path")), q.Get("wsHost")
+	case "none":
+	default:
+		return node{}, fmt.Errorf("%w: Shadowrocket VMess obfs mode", unsupportedNode)
+	}
+	var security string
+	switch q.Get("tls") {
+	case "1":
+		security = "tls"
+	case "", "0":
+	default:
+		return node{}, errors.New("invalid Shadowrocket VMess TLS option")
+	}
+	v := map[string]any{
+		"name": firstNonempty(q.Get("remarks"), name), "server": server, "port": port, "uuid": uuid, "cipher": cipher,
+	}
+	options := url.Values{
+		"type": {network}, "path": {path}, "host": {host}, "security": {security}, "sni": {firstNonempty(q.Get("sni"), q.Get("peer"))},
+	}
+	return finalizeVMess(v, options, firstNonempty(q.Get("alterId"), q.Get("aid")))
+}
+
+func finalizeVMess(v map[string]any, q url.Values, aid string) (node, error) {
+	alterID, err := strconv.Atoi(firstNonempty(aid, "0"))
+	if err != nil || alterID < 0 {
+		return node{}, errors.New("invalid VMess alterId")
+	}
+	v["type"], v["alterId"], v["udp"] = "vmess", alterID, true
 	if err := setTLS(v, q); err != nil {
 		return node{}, err
 	}

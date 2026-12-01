@@ -61,3 +61,9 @@
 - [x] 浏览器验证打开和取消弹窗时不导航，Escape 可关闭，确认后显示更新后的列表。HTTP 测试验证未经确认的请求被拒绝。
 - [x] Go 竞态测试、`go vet`、前端脚本语法检查和 Linux amd64 构建通过。
 - [x] 将 `4443229` 发布到 HK-AK 并保留旧二进制，公网验证弹窗所需页面和脚本、未确认请求拒绝及两种订阅可用。
+
+## Shadowrocket VMess 导入
+
+- [x] HTTP 回归测试确认旧代码在预览 Shadowrocket VMess 时返回 400。
+- [x] 修复共享解析器。HTTP 测试验证两种 VMess 格式一同预览和保存、两种订阅保留连接参数，并拒绝无效参数。
+- [x] Go 竞态测试、`go vet`、Linux amd64 构建及 Mihomo 和 Surge CLI 配置检查通过。

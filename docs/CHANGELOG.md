@@ -210,3 +210,19 @@
 - **Git 提交**：`444322999060554d98507aeb163712726c03a789 fix(admin): confirm node deletion in a dialog`
 
 ---
+
+## [2026-12-01 14:27] 修复 Shadowrocket VMess 节点导入
+
+- **需求/问题描述**：
+  > 新增节点预览拒绝了带 WebSocket 查询参数的 VMess 分享链接。
+
+- **实际实现的功能与改动**：
+  - 新增对 Shadowrocket VMess 链接的解析，保留节点名称、服务器、凭据和 WebSocket 路径及 Host。可与 Base64 JSON 格式一起批量导入。
+  - HTTP 回归测试先复现 400，修复后验证预览、保存、错误参数拒绝及两种订阅导出。Go 竞态测试、`go vet`、Linux amd64 构建和 Mihomo、Surge CLI 配置检查通过。
+
+- **涉及文件**：
+  - `nodes.go`、`admin_test.go`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---
