@@ -91,7 +91,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		if name == "" && len(state.profiles) == 1 {
 			name = state.names()[0]
 		}
-		result, err := app.render(ctx, state, name, *target)
+		result, err := app.render(ctx, state, name, *target, nil)
 		if err != nil {
 			return err
 		}

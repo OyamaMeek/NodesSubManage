@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{if eq .Page "settings"}}设置{{else if eq .Page "import"}}新增节点{{else}}节点管理{{end}} - NodesSubManage</title>
+  <title>{{if eq .Page "settings"}}设置{{else if eq .Page "import"}}新增节点{{else if eq .Page "groups"}}节点分组{{else}}节点管理{{end}} - NodesSubManage</title>
   <link rel="stylesheet" href="/assets/admin.css">
   <script src="/assets/admin.js" defer></script>
 </head>
@@ -25,7 +25,7 @@
         </a>
 
         <nav class="rail-nav" aria-label="管理导航">
-          <a href="/"{{if or (eq .Page "home") (eq .Page "import")}} aria-current="page"{{end}}>
+          <a href="/"{{if ne .Page "settings"}} aria-current="page"{{end}}>
             <svg class="nav-icon" viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
               <rect x="3" y="4" width="14" height="4" rx="1.2" stroke="currentColor" stroke-width="1.5"/>
               <rect x="3" y="12" width="14" height="4" rx="1.2" stroke="currentColor" stroke-width="1.5"/>
@@ -74,16 +74,32 @@
               </svg>
               <span>新增节点</span>
             </a>
-            {{if or .Nodes .Error .UnavailableSources}}
+            <a class="button" href="/nodes/groups?profile={{.Profile}}">管理分组</a>
+            {{if or .NodeCount .Error .UnavailableSources}}
             <details class="export-menu">
               <summary class="button">
                 <span>导出</span>
                 <span class="chevron" aria-hidden="true"></span>
               </summary>
+              {{if .Groups}}
+              <form class="export-options export-groups" method="get" action="/download/{{.Profile}}/clash">
+                <input type="hidden" name="filter_groups" value="1">
+                <fieldset>
+                  <legend>包含分组</legend>
+                  <label><input type="checkbox" name="group" value="default" checked> default</label>
+                  {{range .Groups}}<label><input type="checkbox" name="group" value="{{.ID}}" checked> {{.Name}}</label>{{end}}
+                </fieldset>
+                <div class="actions">
+                  <button class="button compact" type="submit">下载 Clash</button>
+                  <button class="button compact" type="submit" formaction="/download/{{.Profile}}/surge">下载 Surge</button>
+                </div>
+              </form>
+              {{else}}
               <div class="export-options">
                 <a href="/download/{{.Profile}}/clash"><span>Clash 配置</span><code>.yaml</code></a>
                 <a href="/download/{{.Profile}}/surge"><span>Surge 配置</span><code>.conf</code></a>
               </div>
+              {{end}}
             </details>
             {{else}}
             <button class="button" type="button" disabled>导出</button>
@@ -94,6 +110,7 @@
         {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
         {{if .Saved}}<p class="notice success" role="status">节点已保存，订阅已更新。</p>{{end}}
         {{if .Deleted}}<p class="notice success" role="status">节点已删除。</p>{{end}}
+        {{if .GroupUpdated}}<p class="notice success" role="status">节点分组已更新。</p>{{end}}
         {{if .UnavailableSources}}<p class="notice warning" role="status">{{.UnavailableSources}} 个来源无法读取。刷新此页可重试。</p>{{end}}
 
         <section class="ledger" id="nodes" aria-labelledby="nodes-title">
@@ -111,10 +128,42 @@
               <button class="button compact" type="submit">切换</button>
             </form>
             {{end}}
+            {{if .Groups}}
+            <form class="profile-picker" action="/" method="get">
+              <input type="hidden" name="profile" value="{{.Profile}}">
+              <label for="active-group">分组</label>
+              <select id="active-group" name="group">
+                <option value="">全部分组</option>
+                <option value="default"{{if eq .GroupFilter "default"}} selected{{end}}>default</option>
+                {{range .Groups}}<option value="{{.ID}}"{{if eq .ID $.GroupFilter}} selected{{end}}>{{.Name}}</option>{{end}}
+              </select>
+              <button class="button compact" type="submit">筛选</button>
+            </form>
+            {{end}}
           </div>
 
           {{if .Nodes}}
           <div class="table-scroll">{{template "node-table" .Nodes}}</div>
+          {{if .Groups}}
+          <dialog id="node-group-dialog" class="node-dialog" aria-labelledby="node-group-title">
+            <form action="/nodes/group" method="post">
+              <input type="hidden" name="node_token">
+              <input type="hidden" name="filter" value="{{.GroupFilter}}">
+              <div class="dialog-body field">
+                <h2 id="node-group-title">移动节点</h2>
+                <label for="destination-group" id="destination-group-label"></label>
+                <select id="destination-group" name="group" autofocus>
+                  <option value="default">default</option>
+                  {{range .Groups}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+                </select>
+              </div>
+              <div class="dialog-actions">
+                <button class="button" type="button" data-group-cancel>取消</button>
+                <button class="button primary" type="submit">保存分组</button>
+              </div>
+            </form>
+          </dialog>
+          {{end}}
           <dialog id="node-details-dialog" class="node-dialog node-details-dialog" aria-labelledby="node-details-title">
             <div class="dialog-body">
               <h2 id="node-details-title"></h2>
@@ -139,11 +188,54 @@
           </dialog>
           {{else if not .Error}}
           <div class="empty-state">
-            <p>{{if .UnavailableSources}}当前没有可显示的节点。{{else}}还没有节点，点击「新增节点」添加。{{end}}</p>
-            {{if not .UnavailableSources}}
+            <p>{{if .GroupFilter}}没有符合筛选条件的节点。{{else if .UnavailableSources}}当前没有可显示的节点。{{else}}还没有节点，点击「新增节点」添加。{{end}}</p>
+            {{if and (not .GroupFilter) (not .UnavailableSources)}}
             <a class="button primary" href="/nodes/new{{if $multipleProfiles}}?profile={{.Profile}}{{end}}">新增节点</a>
             {{end}}
           </div>
+          {{end}}
+        </section>
+      </div>
+    </main>
+
+    {{else if eq .Page "groups"}}
+    <main class="workspace">
+      <div class="workspace-inner narrow">
+        <header class="page-head stacked">
+          <a class="back-link" href="/{{if $multipleProfiles}}?profile={{.Profile}}{{end}}">返回节点列表</a>
+          <div class="page-head-copy">
+            <h1>节点分组</h1>
+            <p class="page-lead">{{if $multipleProfiles}}{{.Profile}} · {{end}}删除分组后，组内节点会归入 default。</p>
+          </div>
+        </header>
+        {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+        {{if .Saved}}<p class="notice success" role="status">分组已保存。</p>{{end}}
+        <section class="sheet" aria-label="新建分组">
+          <form class="import-form" action="/nodes/groups" method="post">
+            <input type="hidden" name="profile" value="{{.Profile}}">
+            <div class="field">
+              <label for="new-group-name">新分组名称</label>
+              <input id="new-group-name" name="name" maxlength="64" required>
+            </div>
+            <div class="actions"><button class="button primary" type="submit" name="operation" value="create">新建分组</button></div>
+          </form>
+        </section>
+        <section class="sheet group-list" aria-labelledby="group-list-title">
+          <div class="sheet-head"><h2 id="group-list-title">已有分组</h2></div>
+          <div class="sheet-head"><strong>default</strong><span class="hint">内置分组</span></div>
+          {{range .Groups}}
+          <form class="import-form group-entry" action="/nodes/groups" method="post">
+            <input type="hidden" name="profile" value="{{$.Profile}}">
+            <input type="hidden" name="group" value="{{.ID}}">
+            <div class="field">
+              <label for="group-name-{{.ID}}">分组名称</label>
+              <input id="group-name-{{.ID}}" name="name" value="{{.Name}}" maxlength="64" required>
+            </div>
+            <div class="actions">
+              <button class="button" type="submit" name="operation" value="rename">保存名称</button>
+              <button class="button danger" type="submit" name="operation" value="delete" formnovalidate>删除分组</button>
+            </div>
+          </form>
           {{end}}
         </section>
       </div>
@@ -177,15 +269,31 @@
             <p class="hint inline-hint">将 {{len .NodeImport.Preview}} 个节点加入 {{if $multipleProfiles}}<strong>{{.Profile}}</strong>{{else}}订阅{{end}}。</p>
           </div>
           <div class="table-scroll preview-table">{{template "node-table" .NodeImport.Preview}}</div>
-          <form action="/nodes" method="post" class="sheet-footer actions">
+          <form action="/nodes" method="post" class="import-form">
             {{if $multipleProfiles}}<input type="hidden" name="profile" value="{{.Profile}}">{{end}}
             <textarea name="links" hidden>{{.NodeImport.Links}}</textarea>
-            <button class="button primary" type="submit">保存节点</button>
-            <button class="button" type="submit" formaction="/nodes/preview" name="edit" value="1">返回修改</button>
-            <a class="button ghost" href="/{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">取消</a>
+            <div class="field">
+              <label for="import-group">节点分组</label>
+              <select id="import-group" name="group">
+                <option value="default"{{if eq .NodeImport.GroupID "default"}} selected{{end}}>default</option>
+                {{range .Groups}}<option value="{{.ID}}"{{if eq .ID $.NodeImport.GroupID}} selected{{end}}>{{.Name}}</option>{{end}}
+              </select>
+            </div>
+            <div class="field">
+              <label for="import-new-group">新建分组（可选）</label>
+              <input id="import-new-group" name="new_group" value="{{.NodeImport.NewGroup}}" maxlength="64" aria-describedby="import-group-help">
+              <p id="import-group-help" class="hint">填写名称后，本次新增的节点将加入新分组。</p>
+            </div>
+            <div class="actions">
+              <button class="button primary" type="submit">保存节点</button>
+              <button class="button" type="submit" formaction="/nodes/preview" name="edit" value="1">返回修改</button>
+              <a class="button ghost" href="/{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">取消</a>
+            </div>
           </form>
           {{else}}
           <form class="import-form" action="/nodes/preview" method="post" autocomplete="off">
+            {{if .NodeImport.GroupID}}<input type="hidden" name="group" value="{{.NodeImport.GroupID}}">{{end}}
+            {{if .NodeImport.NewGroup}}<input type="hidden" name="new_group" value="{{.NodeImport.NewGroup}}">{{end}}
             {{if $multipleProfiles}}
             <div class="field">
               <label for="node-profile">订阅方案</label>
@@ -301,7 +409,7 @@
           <section class="spec-row" aria-labelledby="backup-title">
             <div class="spec-meta">
               <h2 id="backup-title">备份与恢复</h2>
-              <p class="spec-desc">JSON 备份包含订阅方案、节点来源、手动节点、排除记录和全局设置，也可能包含订阅与节点凭据。</p>
+              <p class="spec-desc">JSON 备份包含订阅方案、节点来源、手动节点、节点分组、排除记录和全局设置，也可能包含订阅与节点凭据。</p>
             </div>
             <div class="spec-body">
               <form action="/restore" method="post" enctype="multipart/form-data" class="spec-form">
@@ -330,7 +438,7 @@
 {{define "node-table"}}
 {{$canDelete := (index . 0).DeleteToken}}
 <table class="node-table">
-  <thead><tr><th scope="col">节点名称</th><th scope="col">协议</th><th scope="col">地址</th>{{if $canDelete}}<th class="node-actions-cell" scope="col">操作</th>{{end}}</tr></thead>
+  <thead><tr><th scope="col">节点名称</th><th scope="col">协议</th><th scope="col">地址</th>{{if $canDelete}}<th scope="col">分组</th><th class="node-actions-cell" scope="col">操作</th>{{end}}</tr></thead>
   <tbody>
     {{range .}}
     <tr{{if .DetailsURL}} class="node-details-row"{{end}}>
@@ -338,7 +446,9 @@
       <td><span class="protocol" data-protocol="{{.Protocol}}">{{.Protocol}}</span></td>
       <td class="node-address"><code>{{.Address}}</code></td>
       {{if $canDelete}}
+      <td class="node-group-cell">{{.GroupName}}</td>
       <td class="node-actions-cell">
+        {{if .CanGroup}}<button class="button compact" type="button" aria-label="移动 {{.Name}} 到分组" aria-haspopup="dialog" aria-controls="node-group-dialog" data-group-token="{{.DeleteToken}}" data-current-group="{{.GroupID}}" data-node-name="{{.Name}}">移动</button>{{end}}
         <button class="node-delete" type="button" aria-label="删除 {{.Name}}" aria-haspopup="dialog" aria-controls="node-delete-dialog" data-delete-token="{{.DeleteToken}}" data-node-name="{{.Name}}">删除</button>
       </td>
       {{end}}

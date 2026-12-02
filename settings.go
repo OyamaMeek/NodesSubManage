@@ -17,6 +17,7 @@ type settings struct {
 	INIURL        string                       `json:"ini_url" yaml:"ini_url,omitempty"`
 	ImportedNodes map[string][]string          `json:"imported_nodes,omitempty" yaml:"-"`
 	DeletedNodes  map[string]map[string]string `json:"deleted_nodes,omitempty" yaml:"deleted_nodes,omitempty"`
+	NodeGroups    map[string]nodeGroups        `json:"node_groups,omitempty" yaml:"-"`
 }
 
 type appState struct {
@@ -42,12 +43,16 @@ func (s settings) withImportedSources(profile string, sources []source) []source
 }
 
 func (s settings) validate() error {
-	if s.INIURL == "" {
-		return nil
+	if s.INIURL != "" {
+		link, err := url.Parse(s.INIURL)
+		if err != nil || len(s.INIURL) > 4096 || !httpURL(link) || link.Fragment != "" || strings.ContainsAny(s.INIURL, " \t\r\n") {
+			return errors.New("INI URL must be an absolute HTTP or HTTPS URL without a fragment")
+		}
 	}
-	link, err := url.Parse(s.INIURL)
-	if err != nil || len(s.INIURL) > 4096 || !httpURL(link) || link.Fragment != "" || strings.ContainsAny(s.INIURL, " \t\r\n") {
-		return errors.New("INI URL must be an absolute HTTP or HTTPS URL without a fragment")
+	for profile, groups := range s.NodeGroups {
+		if err := groups.validate(); err != nil {
+			return fmt.Errorf("订阅方案 %q 的节点分组无效：%w", profile, err)
+		}
 	}
 	return nil
 }
@@ -94,6 +99,10 @@ func (a *app) changeSettings(profile string, update func(*settings) bool) error 
 	value.DeletedNodes = maps.Clone(value.DeletedNodes)
 	for name, nodes := range value.DeletedNodes {
 		value.DeletedNodes[name] = maps.Clone(nodes)
+	}
+	value.NodeGroups = maps.Clone(value.NodeGroups)
+	if groups, ok := value.NodeGroups[profile]; ok {
+		value.NodeGroups[profile] = nodeGroups{Names: maps.Clone(groups.Names), Assignments: maps.Clone(groups.Assignments)}
 	}
 	if !update(value) {
 		return nil

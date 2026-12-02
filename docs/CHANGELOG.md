@@ -506,3 +506,21 @@
 - **Git 提交**：`3e07bea17ec57c313b4a94394ccb8ef5f31503b7 feat(cli): stop and restart service during password reset`
 
 ---
+
+## [2026-12-02 23:44] 管理页节点分组与按组下载
+
+- **需求/问题描述**：
+  > 增加节点分组和筛选。新增节点默认归入 `default`，可以新建分组，下载配置时可以选择要包含的分组。
+
+- **实际实现的功能与改动**：
+  - 各订阅方案提供独立分组。新增节点可在预览页选组或创建分组。管理页支持筛选、移动节点、改名及删除分组，删除分组后成员回到 `default`。
+  - Clash 和 Surge 下载默认选择所有分组，也可按勾选的分组生成配置。JSON 备份与恢复保存节点分组和归属。
+  - Go 竞态测试、`go vet`、JavaScript 语法检查及 Linux amd64、arm64 构建通过。通过本地浏览器验证默认选组、新建分组、列表筛选、移动弹窗及两种配置的附件响应。单独验证仅包含本次改动的暂存源码。
+
+- **涉及文件**：
+  - `admin.go`、`app.go`、`backup.go`、`main.go`、`node_groups.go`、`node_groups_test.go`、`nodes.go`、`settings.go`
+  - `web/admin.html`、`web/admin.css`、`web/admin.js`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

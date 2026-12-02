@@ -28,6 +28,13 @@ var unsupportedNode = errors.New("unsupported node")
 func (n node) name() string { return stringValue(n.values["name"]) }
 func (n node) kind() string { return stringValue(n.values["type"]) }
 
+func nodeStateKey(s source, n node, imported bool) (string, error) {
+	if imported {
+		return importedNodeKey(s.Node), nil
+	}
+	return sourceNodeKey(s, n)
+}
+
 func sourceNodeKey(s source, n node) (string, error) {
 	s.Node = ""
 	data, err := yaml.Marshal(struct {

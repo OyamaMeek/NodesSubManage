@@ -43,6 +43,10 @@ type adminView struct {
 	Profile            string
 	Profiles           []adminProfile
 	Nodes              []adminNode
+	NodeCount          int
+	Groups             []adminNodeGroup
+	GroupFilter        string
+	GroupUpdated       bool
 	UnavailableSources int
 	NodeImport         nodeImportView
 	INIURL             string
@@ -62,12 +66,14 @@ type adminProfile struct {
 }
 
 type nodeImportView struct {
-	Links   string
-	Preview []adminNode
+	Links, GroupID, NewGroup string
+	Preview                  []adminNode
 }
 
 type adminNode struct {
 	Name, Protocol, Address, DeleteToken, DetailsURL string
+	GroupID, GroupName                               string
+	CanGroup                                         bool
 }
 
 type loginView struct {
@@ -114,6 +120,9 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("POST /nodes/preview", nodeImport)
 	mux.HandleFunc("POST /nodes", nodeImport)
 	mux.HandleFunc("POST /nodes/delete", a.requireAdmin(protect.Handler(http.HandlerFunc(a.deleteNode)).ServeHTTP))
+	mux.HandleFunc("GET /nodes/groups", a.requireAdmin(a.showNodeGroups))
+	mux.HandleFunc("POST /nodes/groups", a.requireAdmin(protect.Handler(http.HandlerFunc(a.editNodeGroups)).ServeHTTP))
+	mux.HandleFunc("POST /nodes/group", a.requireAdmin(protect.Handler(http.HandlerFunc(a.assignNodeGroup)).ServeHTTP))
 	mux.HandleFunc("POST /logout", a.requireAdmin(protect.Handler(http.HandlerFunc(a.logoutAdmin)).ServeHTTP))
 	mux.HandleFunc("GET /export", a.requireAdmin(a.exportData))
 	mux.HandleFunc("POST /restore", a.requireAdmin(protect.Handler(http.HandlerFunc(a.restoreData)).ServeHTTP))
@@ -277,7 +286,10 @@ func (a *app) renderLogin(w http.ResponseWriter, status int, view loginView) {
 
 func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	a.renderNodeList(w, r, http.StatusOK, adminView{Profile: query.Get("profile"), Saved: query.Get("nodes_saved") == "1", Deleted: query.Get("node_deleted") == "1"})
+	a.renderNodeList(w, r, http.StatusOK, adminView{
+		Profile: query.Get("profile"), GroupFilter: query.Get("group"), GroupUpdated: query.Get("group_updated") == "1",
+		Saved: query.Get("nodes_saved") == "1", Deleted: query.Get("node_deleted") == "1",
+	})
 }
 
 func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int, view adminView) {
@@ -300,6 +312,11 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	value := state.config.Settings
+	groups := value.NodeGroups[view.Profile]
+	view.Groups = groups.ordered()
+	if !groups.has(view.GroupFilter) {
+		view.GroupFilter = ""
+	}
 	remoteCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	deleted := value.DeletedNodes[view.Profile]
@@ -314,7 +331,7 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 			continue
 		}
 		for _, n := range nodes {
-			key, err := adminNodeKey(source, n, i >= len(p.Sources))
+			key, err := nodeStateKey(source, n, i >= len(p.Sources))
 			if err != nil {
 				slog.Error("identify node for administrator", "source", i+1, "error", err)
 				view.UnavailableSources++
@@ -323,9 +340,15 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 			if _, removed := deleted[key]; removed && i < len(p.Sources) {
 				continue
 			}
+			view.NodeCount++
+			groupID := groups.groupFor(key)
+			if view.GroupFilter != "" && groupID != view.GroupFilter {
+				continue
+			}
 			row := adminNodeFrom(n)
 			row.DetailsURL = fmt.Sprintf("/nodes/details/%s/%d/%s", view.Profile, i, key)
 			row.DeleteToken = a.nodeDeletionToken(view.Profile, key, row.Name)
+			row.GroupID, row.GroupName, row.CanGroup = groupID, firstNonempty(groups.Names[groupID], defaultNodeGroup), len(view.Groups) > 0
 			view.Nodes = append(view.Nodes, row)
 		}
 	}
@@ -363,7 +386,7 @@ func (a *app) showNodeDetails(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, n := range nodes {
-		nodeKey, err := adminNodeKey(source, n, imported)
+		nodeKey, err := nodeStateKey(source, n, imported)
 		if err != nil {
 			slog.Error("identify node for administrator", "source", index+1, "error", err)
 			http.Error(w, "unable to identify node", http.StatusInternalServerError)
@@ -375,13 +398,6 @@ func (a *app) showNodeDetails(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.NotFound(w, r)
-}
-
-func adminNodeKey(source source, n node, imported bool) (string, error) {
-	if imported {
-		return importedNodeKey(source.Node), nil
-	}
-	return sourceNodeKey(source, n)
 }
 
 func writeAdminNodeDetails(w http.ResponseWriter, n node) {
@@ -467,11 +483,13 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	if err := r.ParseForm(); err != nil || len(r.PostForm["profile"]) > 1 || len(r.PostForm["links"]) != 1 {
+	if err := r.ParseForm(); err != nil || len(r.PostForm["profile"]) > 1 || len(r.PostForm["links"]) != 1 || len(r.PostForm["group"]) > 1 || len(r.PostForm["new_group"]) > 1 {
 		a.renderAdmin(w, r, state, http.StatusBadRequest, adminView{Page: "import", Error: "无法读取导入表单，请检查输入大小后重试。"})
 		return
 	}
-	view := adminView{Page: "import", Profile: r.PostForm.Get("profile"), NodeImport: nodeImportView{Links: r.PostForm.Get("links")}}
+	view := adminView{Page: "import", Profile: r.PostForm.Get("profile"), NodeImport: nodeImportView{
+		Links: r.PostForm.Get("links"), GroupID: firstNonempty(r.PostForm.Get("group"), defaultNodeGroup), NewGroup: strings.TrimSpace(r.PostForm.Get("new_group")),
+	}}
 	if view.Profile == "" && len(state.profiles) == 1 {
 		view.Profile = state.names()[0]
 	}
@@ -481,6 +499,7 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, state, http.StatusBadRequest, view)
 		return
 	}
+	view.Groups = state.config.Settings.NodeGroups[view.Profile].ordered()
 	preview := r.URL.Path == "/nodes/preview"
 	if preview && r.PostForm.Get("edit") == "1" {
 		a.renderAdmin(w, r, state, http.StatusOK, view)
@@ -492,27 +511,34 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, state, http.StatusBadRequest, view)
 		return
 	}
+	form.Links, form.Preview = strings.Join(links, "\n"), nodes
 	if preview {
-		form.Links, form.Preview = strings.Join(links, "\n"), nodes
 		a.renderAdmin(w, r, state, http.StatusOK, view)
 		return
 	}
+	var groupProblem error
 	if err := a.changeSettings(view.Profile, func(saved *settings) bool {
 		existing := saved.ImportedNodes[view.Profile]
-		merged := existing
-		for _, link := range links {
-			if !slices.Contains(existing, link) {
-				merged = append(merged, link)
-				delete(saved.DeletedNodes[view.Profile], importedNodeKey(link))
-			}
-		}
-		if len(merged) == len(existing) {
+		added := slices.DeleteFunc(links, func(link string) bool { return slices.Contains(existing, link) })
+		if len(added) == 0 {
 			return false
 		}
+		groups := saved.NodeGroups[view.Profile]
+		id, destinationErr := groups.importDestination(form.GroupID, form.NewGroup)
+		if destinationErr != nil {
+			groupProblem = destinationErr
+			return false
+		}
+		for _, link := range added {
+			key := importedNodeKey(link)
+			delete(saved.DeletedNodes[view.Profile], key)
+			groups.assign(key, id)
+		}
+		saved.saveNodeGroups(view.Profile, groups)
 		if saved.ImportedNodes == nil {
 			saved.ImportedNodes = make(map[string][]string)
 		}
-		saved.ImportedNodes[view.Profile] = merged
+		saved.ImportedNodes[view.Profile] = append(slices.Clip(existing), added...)
 		return true
 	}); err != nil {
 		if errors.Is(err, errProfileChanged) {
@@ -522,6 +548,11 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		slog.Error("save imported nodes", "error", err)
 		view.Error = "未能保存节点。请检查服务的状态目录权限。"
 		a.renderAdmin(w, r, state, http.StatusInternalServerError, view)
+		return
+	}
+	if groupProblem != nil {
+		view.Error = groupProblem.Error()
+		a.renderAdmin(w, r, state, nodeGroupErrorStatus(groupProblem), view)
 		return
 	}
 	location := "/?nodes_saved=1"
@@ -542,22 +573,27 @@ func (a *app) signNodeDeletion(payload string) []byte {
 	return mac.Sum(nil)
 }
 
+func (a *app) verifyNodeToken(token string) (profile, key, name string, ok bool) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 4 {
+		return "", "", "", false
+	}
+	decodedName, nameErr := base64.RawURLEncoding.DecodeString(parts[2])
+	signature, signatureErr := base64.RawURLEncoding.DecodeString(parts[3])
+	if nameErr != nil || signatureErr != nil || !hmac.Equal(signature, a.signNodeDeletion(strings.Join(parts[:3], "."))) {
+		return "", "", "", false
+	}
+	return parts[0], parts[1], string(decodedName), true
+}
+
 func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil || len(r.PostForm["node_token"]) != 1 || len(r.PostForm["confirm"]) != 1 || r.PostForm.Get("confirm") != "1" {
 		http.Error(w, "invalid node deletion form", http.StatusBadRequest)
 		return
 	}
-	token := r.PostForm.Get("node_token")
-	parts := strings.Split(token, ".")
-	if len(parts) != 4 {
-		http.Error(w, "invalid node deletion token", http.StatusBadRequest)
-		return
-	}
-	profile, key := parts[0], parts[1]
-	name, nameErr := base64.RawURLEncoding.DecodeString(parts[2])
-	signature, signatureErr := base64.RawURLEncoding.DecodeString(parts[3])
-	if nameErr != nil || signatureErr != nil || !hmac.Equal(signature, a.signNodeDeletion(strings.Join(parts[:3], "."))) {
+	profile, key, name, ok := a.verifyNodeToken(r.PostForm.Get("node_token"))
+	if !ok {
 		http.Error(w, "invalid node deletion token", http.StatusBadRequest)
 		return
 	}
@@ -594,7 +630,8 @@ func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
 		if saved.DeletedNodes[profile] == nil {
 			saved.DeletedNodes[profile] = make(map[string]string)
 		}
-		saved.DeletedNodes[profile][key] = cleanNodeName(string(name))
+		saved.DeletedNodes[profile][key] = cleanNodeName(name)
+		delete(saved.NodeGroups[profile].Assignments, key)
 		return true
 	}); err != nil {
 		if errors.Is(err, errProfileChanged) {
@@ -673,9 +710,27 @@ func (a *app) downloadConfig(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unable to generate subscription", http.StatusBadGateway)
 		return
 	}
+	var includedGroups map[string]bool
+	query := r.URL.Query()
+	if query.Has("group") || query.Has("filter_groups") {
+		ids := query["group"]
+		if len(ids) == 0 {
+			http.Error(w, "请至少选择一个分组。", http.StatusBadRequest)
+			return
+		}
+		groups := state.config.Settings.NodeGroups[name]
+		includedGroups = make(map[string]bool, len(ids))
+		for _, id := range ids {
+			if !groups.has(id) {
+				http.Error(w, errGroupUnavailable.Error(), http.StatusBadRequest)
+				return
+			}
+			includedGroups[id] = true
+		}
+	}
 	extension := ".yaml"
 	if target == "surge" {
 		extension = ".conf"
 	}
-	a.writeConfiguration(w, r, state, name, target, name+"-"+target+extension, "")
+	a.writeConfiguration(w, r, state, name, target, name+"-"+target+extension, "", includedGroups)
 }

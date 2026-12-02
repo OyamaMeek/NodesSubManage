@@ -447,6 +447,36 @@ button:disabled {
   color: var(--ink-muted);
 }
 
+.export-groups {
+  gap: 12px;
+  width: min(260px, calc(100vw - 28px));
+  padding: 12px;
+}
+
+.export-groups fieldset {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-height: min(40vh, 250px);
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  border: 0;
+}
+
+.export-groups label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.export-groups input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  min-height: 0;
+}
+
 /* Feedback Notices */
 
 .notice {
@@ -618,10 +648,24 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
+.node-group-cell {
+  color: var(--ink-muted);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
 .node-table :is(th, td).node-actions-cell {
   width: 96px;
   text-align: end;
   white-space: nowrap;
+}
+
+.group-list {
+  margin-top: 16px;
+}
+
+.group-entry + .group-entry {
+  border-top: 1px solid var(--rule-subtle);
 }
 
 /* Protocol Mineral Tags */
@@ -1122,6 +1166,11 @@ textarea {
     grid-column: 2 / -1;
     grid-row: 2;
     font-size: 0.82rem;
+  }
+
+  .node-table tbody td.node-group-cell {
+    grid-column: 1 / -1;
+    grid-row: 3;
   }
 
   .node-table tbody td.node-actions-cell {

@@ -207,11 +207,11 @@ func (a *app) subscription(w http.ResponseWriter, r *http.Request) {
 	if target == "surge" && queryToken != "" && validToken(p.token(), queryToken) {
 		managedURL = subscriptionURL(r, name, "surge", queryToken)
 	}
-	a.writeConfiguration(w, r, state, name, target, "", managedURL)
+	a.writeConfiguration(w, r, state, name, target, "", managedURL, nil)
 }
 
-func (a *app) writeConfiguration(w http.ResponseWriter, r *http.Request, state appState, name, target, filename, managedURL string) {
-	result, err := a.render(r.Context(), state, name, target)
+func (a *app) writeConfiguration(w http.ResponseWriter, r *http.Request, state appState, name, target, filename, managedURL string, includedGroups map[string]bool) {
+	result, err := a.render(r.Context(), state, name, target, includedGroups)
 	if errors.Is(err, errNoNodesRemaining) {
 		http.Error(w, errNoNodesRemaining.Error(), http.StatusConflict)
 		return
@@ -260,7 +260,7 @@ func subscriptionURL(r *http.Request, profile, target, token string) string {
 	return link.String()
 }
 
-func (a *app) render(ctx context.Context, state appState, name, target string) (conversion, error) {
+func (a *app) render(ctx context.Context, state appState, name, target string, includedGroups map[string]bool) (conversion, error) {
 	p, ok := state.profiles[name]
 	if !ok {
 		return conversion{}, fmt.Errorf("unknown or missing profile %q", name)
@@ -279,34 +279,41 @@ func (a *app) render(ctx context.Context, state appState, name, target string) (
 	var nodes []node
 	var skipped int
 	deleted := settings.DeletedNodes[name]
+	groups := settings.NodeGroups[name]
+	excludedNames := make(map[string]bool, len(deleted))
+	for _, name := range deleted {
+		excludedNames[name] = true
+	}
 	for i, s := range settings.withImportedSources(name, p.Sources) {
 		parsed, ignored, err := a.loadSourceNodes(ctx, s, i)
 		if err != nil {
 			return conversion{}, err
 		}
 		skipped += ignored
-		if i >= len(p.Sources) || len(deleted) == 0 {
+		imported := i >= len(p.Sources)
+		if includedGroups == nil && (imported || len(deleted) == 0) {
 			nodes = append(nodes, parsed...)
 			continue
 		}
 		for _, n := range parsed {
-			key, err := sourceNodeKey(s, n)
+			key, err := nodeStateKey(s, n, imported)
 			if err != nil {
 				return conversion{}, fmt.Errorf("identify node in source %d: %w", i+1, err)
 			}
-			if _, removed := deleted[key]; !removed {
-				nodes = append(nodes, n)
+			if _, removed := deleted[key]; removed && !imported {
+				continue
 			}
+			if includedGroups != nil && !includedGroups[groups.groupFor(key)] {
+				excludedNames[cleanNodeName(n.name())] = true
+				continue
+			}
+			nodes = append(nodes, n)
 		}
 	}
-	if len(nodes) == 0 && len(deleted) > 0 {
+	if len(nodes) == 0 && (len(deleted) > 0 || includedGroups != nil) {
 		return conversion{}, errNoNodesRemaining
 	}
-	deletedNames := make(map[string]bool, len(deleted))
-	for _, name := range deleted {
-		deletedNames[name] = true
-	}
-	return routing.render(ctx, target, nodes, skipped, deletedNames)
+	return routing.render(ctx, target, nodes, skipped, excludedNames)
 }
 
 func (a *app) loadSourceNodes(ctx context.Context, s source, index int) ([]node, int, error) {

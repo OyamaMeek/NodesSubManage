@@ -55,6 +55,18 @@ if (exportMenu) {
   });
 }
 
+const exportGroups = document.querySelector(".export-groups");
+if (exportGroups) {
+  const updateDownload = () => {
+    const hasSelection = exportGroups.querySelector("input[name=group]:checked") !== null;
+    for (const button of exportGroups.querySelectorAll("button[type=submit]")) {
+      button.disabled = !hasSelection;
+    }
+  };
+  exportGroups.addEventListener("change", updateDownload);
+  updateDownload();
+}
+
 const detailsDialog = document.querySelector("#node-details-dialog");
 if (detailsDialog) {
   const title = detailsDialog.querySelector("#node-details-title");
@@ -109,6 +121,30 @@ if (detailsDialog) {
       pending?.abort();
       config.textContent = "";
       panel.hidden = true;
+    }
+  });
+}
+
+const groupDialog = document.querySelector("#node-group-dialog");
+if (groupDialog) {
+  const groupLabel = groupDialog.querySelector("#destination-group-label");
+  const groupSelect = groupDialog.querySelector("#destination-group");
+  const nodeToken = groupDialog.querySelector("input[name=node_token]");
+
+  for (const button of document.querySelectorAll("[data-group-token]")) {
+    button.addEventListener("click", () => {
+      groupLabel.textContent = button.dataset.nodeName;
+      groupSelect.value = button.dataset.currentGroup;
+      nodeToken.value = button.dataset.groupToken;
+      button.focus({ preventScroll: true });
+      groupDialog.showModal();
+    });
+  }
+
+  groupDialog.querySelector("[data-group-cancel]").addEventListener("click", () => groupDialog.close());
+  groupDialog.addEventListener("click", (event) => {
+    if (event.target === groupDialog) {
+      groupDialog.close();
     }
   });
 }
