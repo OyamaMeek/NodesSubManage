@@ -415,3 +415,20 @@
 - **Git 提交**：部署版本 `e0b9b02c029cadc310db47b1094e1212bef49b28 feat(admin): add terminal password reset menu`
 
 ---
+
+## [2026-12-02 19:08] 终端管理菜单显示状态并启停服务
+
+- **需求/问题描述**：
+  > 在终端管理菜单增加启动和停止服务，并显示当前运行状态。
+
+- **实际实现的功能与改动**：
+  - 默认菜单读取 systemd 的 `nodesub.service` 状态，支持启停并在每次返回菜单时刷新。重置密码成功后可以在同一菜单启动服务。
+  - 伪终端覆盖缺少 systemd、重置后返回和自定义实例。Go 竞态测试、`go vet`、JavaScript 语法、Git 标签回归测试和 Linux 双架构构建通过。
+  - HK-AK 的独立 systemd 用户实例验证未安装状态、启动、停止、再次启动和 HTTP 健康检查。线上应用进程持续运行。
+
+- **涉及文件**：
+  - `manage.go`、`manage_test.go`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

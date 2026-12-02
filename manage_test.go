@@ -21,7 +21,21 @@ import (
 
 func TestManagementOpensDefaultMenu(t *testing.T) {
 	managementTerminal(t, "", []terminalStep{
+		{"服务状态", ""},
 		{"强制重置管理员密码", ""},
+		{"2. 启动服务", ""},
+		{"3. 停止服务", ""},
+		{"请选择", "0\r"},
+	})
+}
+
+func TestManagementReportsUnavailableSystemd(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	managementTerminal(t, "", []terminalStep{
+		{"服务状态：无法查询", ""},
+		{"请选择", "2\r"},
+		{"启动服务失败", ""},
+		{"服务状态：无法查询", ""},
 		{"请选择", "0\r"},
 	})
 }
@@ -91,6 +105,7 @@ func TestManagementResetFromTerminal(t *testing.T) {
 		{"新密码", password + "\r"},
 		{"确认新密码", password + "\r"},
 		{"密码已重置", ""},
+		{"请选择", "0\r"},
 	})
 	if strings.Contains(transcript, password) || strings.Contains(transcript, "当前密码") {
 		t.Fatal("reset exposed a password or asked for the old password")
@@ -144,6 +159,9 @@ func TestManagementRejectsResetWhileServing(t *testing.T) {
 		t.Fatalf("service did not start: %v", err)
 	}
 	managementTerminal(t, settings, []terminalStep{
+		{"服务状态：自定义实例", ""},
+		{"请选择", "3\r"},
+		{"请输入 0 或 1", ""},
 		{"请选择", "1\r"},
 		{"请先停止服务", ""},
 		{"请选择", "0\r"},
