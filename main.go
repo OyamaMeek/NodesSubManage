@@ -20,6 +20,7 @@ const usage = `Usage:
   nodesub list    -config profiles.yaml
   nodesub convert -config profiles.yaml -profile NAME -target clash|surge
   nodesub serve   -config profiles.yaml -listen 127.0.0.1:18989
+  nsm -manage [-settings FILE]
 `
 
 func main() {
@@ -37,6 +38,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	command := args[0]
+	if command == "-manage" {
+		return runManagement(ctx, args[1:], os.Stdin, out)
+	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(out)
 	config := flags.String("config", "profiles.yaml", "profile configuration file")
@@ -111,6 +115,11 @@ func serve(ctx context.Context, listen string, app *app, out io.Writer) error {
 		return err
 	}
 	defer listener.Close()
+	lock, err := lockAdministrator(app.administratorPath(), true)
+	if err != nil {
+		return fmt.Errorf("lock administrator credentials: %w", err)
+	}
+	defer lock.Close()
 	if err := app.initializeAdministrator(out); err != nil {
 		return err
 	}

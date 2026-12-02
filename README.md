@@ -61,6 +61,24 @@ export NODESUB_DEMO_TOKEN="$(openssl rand -hex 32)"
 
 Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.yaml` 和可选的 `/etc/nodesub/nodesub.env`，将网页设置和恢复后的配置写入 `/var/lib/nodesub/settings.json`，默认监听 `127.0.0.1:18989`。全新实例可用 `sudo journalctl -u nodesub.service -g 'Initial administrator token:'` 查看初始令牌。手动运行时可通过 `-settings` 指定状态文件，默认使用 `<配置文件>.settings.json`。状态文件中保存的恢复配置优先于 `profiles.yaml`，手动管理方案时可为启动命令指定另一个状态文件。反向代理提供 HTTPS 时需转发原始 `Host` 并设置 `X-Forwarded-Proto: https`。
 
+### 终端重置管理员密码
+
+将支持管理菜单的 `nodesub` 安装到 `/usr/local/bin/nodesub`。首次安装或升级后启动服务一次，并为同一个二进制设置 `nsm` 命令名。
+
+```sh
+sudo ln -s /usr/local/bin/nodesub /usr/local/bin/nsm
+```
+
+在服务器的 root 终端输入 `nsm -manage` 打开菜单，选择 `1` 重置管理员密码，选择 `0` 退出。重置直接读取两次新密码，输入不回显，无需登录面板或提供旧密码。使用 systemd 时，先停止服务，再进入菜单，保存后重新启动。
+
+```sh
+systemctl stop nodesub.service
+nsm -manage
+systemctl start nodesub.service
+```
+
+服务启动后，使用原用户名和新密码登录，旧会话失效。使用自定义状态文件时，停服后运行 `nsm -manage -settings /path/to/settings.json`，路径与该实例的启动参数一致。手动启动且未传入 `-settings` 的实例，使用 `<配置文件>.settings.json`。
+
 ### 从本机访问远程设置页
 
 在本机启动 SSH 端口转发，将 `user@server` 替换为远程主机的 SSH 登录地址。

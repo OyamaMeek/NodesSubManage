@@ -379,3 +379,21 @@
 - **Git 提交**：`0de14158c33a907015b50800428bc985aed1d60d feat(admin): bootstrap and manage administrator credentials`
 
 ---
+
+## [2026-12-02 18:49] 终端管理员密码重置
+
+- **需求/问题描述**：
+  > 输入 `nsm -manage` 打开终端管理菜单，直接重置面板密码，无需验证原密码。
+
+- **实际实现的功能与改动**：
+  - 增加编号菜单。状态路径默认匹配 systemd，也可通过 `-settings` 选择实例。停服后输入并确认新密码，终端不回显。
+  - 复用密码校验和哈希，原子更新凭据并保留文件所有权。加锁防止服务运行期间写入，轮换会话密钥使旧会话失效。
+  - 伪终端测试验证默认入口、取消、非法输入、运行中保护和实际重置。HTTP 测试验证新密码登录、旧密码及旧会话被拒绝、现有订阅可访问。Go 竞态测试、`go vet`、JavaScript 语法、Git 标签回归测试和 Linux 双架构构建通过。
+
+- **涉及文件**：
+  - `main.go`、`manage.go`、`manage_test.go`、`admin_credentials.go`、`settings.go`、`go.mod`、`go.sum`
+  - `README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

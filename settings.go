@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 type settings struct {
@@ -105,10 +106,10 @@ func (a *app) writeState(state appState) error {
 	if state.restored {
 		saved.Sources, saved.Profiles = state.config.Sources, state.config.Profiles
 	}
-	return writeJSONFile(a.settingsPath, saved, false)
+	return writeJSONFile(a.settingsPath, saved, false, nil)
 }
 
-func writeJSONFile(path string, value any, createOnly bool) error {
+func writeJSONFile(path string, value any, createOnly bool, owner *syscall.Stat_t) error {
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err
@@ -118,12 +119,16 @@ func writeJSONFile(path string, value any, createOnly bool) error {
 		return err
 	}
 	defer os.Remove(file.Name())
+	defer file.Close()
+	if owner != nil {
+		if err := file.Chown(int(owner.Uid), int(owner.Gid)); err != nil {
+			return err
+		}
+	}
 	if _, err := file.Write(append(data, '\n')); err != nil {
-		file.Close()
 		return err
 	}
 	if err := file.Sync(); err != nil {
-		file.Close()
 		return err
 	}
 	if err := file.Close(); err != nil {

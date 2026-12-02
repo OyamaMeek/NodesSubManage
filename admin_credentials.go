@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"syscall"
 	"unicode"
 	"unicode/utf8"
 )
@@ -22,6 +23,7 @@ const (
 	defaultAdminUsername  = "admin"
 	adminPasswordRounds   = 600_000
 	adminPasswordSaltSize = 16
+	adminPasswordRules    = "请输入至少 15 个字符、至多 512 字节的新密码。密码不能全为空白或包含控制字符。"
 )
 
 type administrator struct {
@@ -33,6 +35,22 @@ type administrator struct {
 
 func (a *app) administratorPath() string {
 	return a.settingsPath + ".admin.json"
+}
+
+func lockAdministrator(path string, serving bool) (*os.File, error) {
+	flags, mode := os.O_RDWR, syscall.LOCK_EX
+	if serving {
+		flags, mode = os.O_RDWR|os.O_CREATE, syscall.LOCK_SH
+	}
+	file, err := os.OpenFile(path+".lock", flags, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(file.Fd()), mode|syscall.LOCK_NB); err != nil {
+		file.Close()
+		return nil, err
+	}
+	return file, nil
 }
 
 func readAdministrator(path string) (*administrator, error) {
@@ -72,7 +90,7 @@ func (a *app) initializeAdministrator(out io.Writer) error {
 	if err := credentials.setPassword(password); err != nil {
 		return fmt.Errorf("hash administrator password: %w", err)
 	}
-	if err := writeJSONFile(path, credentials, true); err != nil {
+	if err := writeJSONFile(path, credentials, true, nil); err != nil {
 		if !errors.Is(err, os.ErrExist) {
 			return fmt.Errorf("save administrator credentials: %w", err)
 		}
@@ -94,6 +112,11 @@ func (a *app) initializeAdministrator(out io.Writer) error {
 func validAdminUsername(username string) bool {
 	return username != "" && utf8.ValidString(username) && utf8.RuneCountInString(username) <= 64 &&
 		!strings.ContainsFunc(username, func(r rune) bool { return r == ':' || unicode.IsSpace(r) || unicode.IsControl(r) })
+}
+
+func validAdminPassword(password string) bool {
+	return utf8.ValidString(password) && len(password) <= 512 && utf8.RuneCountInString(password) >= 15 &&
+		strings.TrimSpace(password) != "" && !strings.ContainsFunc(password, unicode.IsControl)
 }
 
 func (a *administrator) rotateSessionKey() {
@@ -143,9 +166,8 @@ func (a *app) updateAdminCredentials(w http.ResponseWriter, r *http.Request) {
 		showError(http.StatusBadRequest, "两次输入的新密码不一致。")
 		return
 	}
-	if password != "" && (utf8.RuneCountInString(password) < 15 || len(password) > 512 ||
-		!utf8.ValidString(password) || strings.TrimSpace(password) == "" || strings.ContainsFunc(password, unicode.IsControl)) {
-		showError(http.StatusBadRequest, "请输入至少 15 个字符、至多 512 字节的新密码。密码不能全为空白或包含控制字符。")
+	if password != "" && !validAdminPassword(password) {
+		showError(http.StatusBadRequest, adminPasswordRules)
 		return
 	}
 	if username == current.Username && password == "" {
@@ -173,7 +195,7 @@ func (a *app) updateAdminCredentials(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, loginPath+"?credentials_updated=1", http.StatusSeeOther)
 		return
 	}
-	err := writeJSONFile(a.administratorPath(), &updated, false)
+	err := writeJSONFile(a.administratorPath(), &updated, false, nil)
 	if err == nil {
 		a.admin.Store(&updated)
 	}
