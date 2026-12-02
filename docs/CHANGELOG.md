@@ -307,6 +307,6 @@
 - **涉及文件**：
   - `admin.go`、`admin_test.go`、`web/admin.html`、`web/admin.js`、`web/admin.css`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`107774b81aeb758e58f9cd30d55383974787cf7a feat(admin): show node details on click`
 
 ---
