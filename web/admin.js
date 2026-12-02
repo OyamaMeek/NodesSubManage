@@ -55,6 +55,64 @@ if (exportMenu) {
   });
 }
 
+const detailsDialog = document.querySelector("#node-details-dialog");
+if (detailsDialog) {
+  const title = detailsDialog.querySelector("#node-details-title");
+  const status = detailsDialog.querySelector("#node-details-status");
+  const panel = detailsDialog.querySelector(".node-config");
+  const config = panel.querySelector("code");
+  let pending;
+
+  for (const trigger of document.querySelectorAll(".node-details-trigger")) {
+    trigger.closest("tr").addEventListener("click", async (event) => {
+      if (event.target.closest(".node-actions-cell")) {
+        return;
+      }
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      title.textContent = trigger.textContent;
+      status.textContent = "正在读取节点配置…";
+      config.textContent = "";
+      panel.hidden = true;
+      trigger.focus({ preventScroll: true });
+      detailsDialog.showModal();
+
+      try {
+        const response = await fetch(trigger.dataset.nodeDetailsUrl, { signal: request.signal });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const details = await response.json();
+        if (!request.signal.aborted && detailsDialog.open) {
+          status.textContent = `${details.format} 配置`;
+          config.textContent = details.config;
+          panel.hidden = false;
+          panel.scrollTop = 0;
+        }
+      } catch {
+        if (!request.signal.aborted && detailsDialog.open) {
+          status.textContent = "无法读取节点配置，请刷新列表后重试。";
+        }
+      }
+    });
+  }
+
+  detailsDialog.addEventListener("click", (event) => {
+    if (event.target === detailsDialog) {
+      detailsDialog.close();
+    }
+  });
+
+  detailsDialog.addEventListener("close", () => {
+    if (!detailsDialog.open) {
+      pending?.abort();
+      config.textContent = "";
+      panel.hidden = true;
+    }
+  });
+}
+
 const deleteDialog = document.querySelector("#node-delete-dialog");
 if (deleteDialog) {
   const nodeName = deleteDialog.querySelector("#node-delete-name");

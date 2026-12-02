@@ -574,6 +574,30 @@ button:disabled {
   background: var(--sheet-hover);
 }
 
+.node-details-row {
+  cursor: pointer;
+}
+
+.node-details-trigger {
+  display: inline-block;
+  min-height: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--signal);
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.node-details-trigger:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
+}
+
 .node-table tbody :is(th, td) {
   padding: 13px 22px;
   text-align: start;
@@ -673,9 +697,7 @@ button:disabled {
   font-size: 0.91rem;
 }
 
-/* Delete Dialog */
-
-.node-delete-dialog {
+.node-dialog {
   width: min(416px, calc(100% - 32px));
   padding: 0;
   border: 1px solid var(--rule);
@@ -685,7 +707,11 @@ button:disabled {
   box-shadow: 0 20px 52px rgba(15, 26, 36, 0.24);
 }
 
-.node-delete-dialog::backdrop {
+.node-details-dialog {
+  width: min(640px, calc(100% - 32px));
+}
+
+.node-dialog::backdrop {
   background: rgba(16, 25, 34, 0.56);
   backdrop-filter: blur(2px);
 }
@@ -697,6 +723,23 @@ button:disabled {
 .dialog-body h2 {
   font-size: 1.05rem;
   margin-bottom: 8px;
+}
+
+.node-details-dialog h2 {
+  overflow-wrap: anywhere;
+}
+
+.node-config {
+  max-height: min(50svh, 24rem);
+  margin: 8px 0 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--canvas);
+  font-size: 0.83rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .dialog-body p {

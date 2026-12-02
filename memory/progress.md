@@ -95,3 +95,9 @@
 - [x] 更新 HTTP 回归测试覆盖 `/` 未登录跳转 `/login`、已登录渲染主界面、`/login` 登录与退出跳转、去前缀子路由以及旧 `/Happadmin` 路径返回 404，并确认修改前测试失败。
 - [x] 更新 `admin.go`、`web/admin.html` 与 `web/login.html` 实现根路径主界面与 `/login` 路由迁移。
 - [x] 更新 `README.md` 与 `docs/CHANGELOG.md`，运行 `go test -race -count=1 ./...`、`go vet ./...`、`node --check web/admin.js web/login.js`、Linux amd64 构建及本地服务真实 HTTP 流程验证。
+
+## 查看节点详情
+
+- [x] 添加 HTTP 回归测试并确认缺少详情入口时测试失败。
+- [x] 接入只读详情弹窗。配置在管理员点击后获取，列表保留无凭据的 HTML，已删除节点返回 404。
+- [x] 验证 Go 竞态测试、`go vet`、JavaScript 语法检查、Linux amd64 构建及本地浏览器交互。

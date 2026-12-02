@@ -80,3 +80,8 @@
 2. 将登录页独立到 `/login`（含 `GET /login`、`POST /login` 和 `/login/` 尾斜杠 `308` 规范化跳转）；已登录用户访问 `/login` 时自动跳转回 `/`，退出登录（`POST /logout`）后重定向到 `/login?logged_out=1`。
 3. 所有管理子路由与静态资源统一去前缀，使用 `/assets/{name}`、`/settings`、`/nodes/new`、`/nodes/preview`、`/nodes`、`/nodes/delete`、`/logout`、`/export`、`/download/{profile}/{target}`，保持与 `/healthz` 和 `/sub/{profile}` 隔离；旧 `/Happadmin` 与 `/admin` 路径均返回 `404`。
 4. 同步更新 `web/admin.html`、`web/login.html`、`admin_test.go` 与 `README.md`，保留所有会话 Cookie、CSRF 跨源保护、严格 CSP 和鉴权语义。
+
+## 查看节点详情
+
+1. 列表提供节点详情入口，管理员点击后才请求该节点的配置。Surge 来源显示对应的代理配置行，其余来源显示包含协议、地址和传输参数的 YAML。详情按当前方案、来源和节点标识匹配。
+2. 点击节点行或使用键盘激活节点名称，在当前列表打开只读弹窗。关闭后焦点回到对应节点，删除按钮继续独立打开确认弹窗。

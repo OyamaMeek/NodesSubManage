@@ -293,3 +293,20 @@
 - **Git 提交**：`92453e1c92e5c029357df86be4d9b65e92e14915 feat(web): serve console at root with /login redirect and refreshed UI`
 
 ---
+
+## [2026-12-02 13:20] 点击节点查看详情
+
+- **需求/问题描述**：
+  > 点击节点显示详细信息。
+
+- **实际实现的功能与改动**：
+  - 点击节点行或使用键盘激活节点名称，在管理列表打开只读弹窗。Surge 来源显示代理配置行，其余来源显示 YAML。管理员点击后才请求对应节点的配置，详情响应禁止缓存，列表 HTML 不包含节点凭据。
+  - 验证详情鉴权、传输参数、手动添加节点和已删除节点的 404 响应。使用本地浏览器验证鼠标与键盘打开、关闭后恢复焦点和独立的删除确认。
+  - Go 竞态测试、`go vet`、JavaScript 语法检查和 Linux amd64 构建通过。
+
+- **涉及文件**：
+  - `admin.go`、`admin_test.go`、`web/admin.html`、`web/admin.js`、`web/admin.css`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

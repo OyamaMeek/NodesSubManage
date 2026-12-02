@@ -9,6 +9,7 @@ import (
 	"embed"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"log/slog"
@@ -62,7 +63,7 @@ type nodeImportView struct {
 }
 
 type adminNode struct {
-	Name, Protocol, Address, DeleteToken string
+	Name, Protocol, Address, DeleteToken, DetailsURL string
 }
 
 type loginView struct {
@@ -103,6 +104,7 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("POST /settings", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateSettings)).ServeHTTP))
 	nodeImport := a.requireAdmin(protect.Handler(http.HandlerFunc(a.importNodes)).ServeHTTP)
 	mux.HandleFunc("GET /nodes/new", a.requireAdmin(a.showNodeImport))
+	mux.HandleFunc("GET /nodes/details/{profile}/{source}/{key}", a.requireAdmin(a.showNodeDetails))
 	mux.HandleFunc("POST /nodes/preview", nodeImport)
 	mux.HandleFunc("POST /nodes", nodeImport)
 	mux.HandleFunc("POST /nodes/delete", a.requireAdmin(protect.Handler(http.HandlerFunc(a.deleteNode)).ServeHTTP))
@@ -304,26 +306,95 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 			continue
 		}
 		for _, n := range nodes {
-			var key string
-			if i < len(p.Sources) {
-				key, err = sourceNodeKey(source, n)
-				if err != nil {
-					slog.Error("identify node for administrator", "source", i+1, "error", err)
-					view.UnavailableSources++
-					break
-				}
-				if _, removed := deleted[key]; removed {
-					continue
-				}
-			} else {
-				key = importedNodeKey(source.Node)
+			key, err := adminNodeKey(source, n, i >= len(p.Sources))
+			if err != nil {
+				slog.Error("identify node for administrator", "source", i+1, "error", err)
+				view.UnavailableSources++
+				break
+			}
+			if _, removed := deleted[key]; removed && i < len(p.Sources) {
+				continue
 			}
 			row := adminNodeFrom(n)
+			row.DetailsURL = fmt.Sprintf("/nodes/details/%s/%d/%s", view.Profile, i, key)
 			row.DeleteToken = a.nodeDeletionToken(view.Profile, key, row.Name)
 			view.Nodes = append(view.Nodes, row)
 		}
 	}
 	a.renderAdmin(w, r, status, view)
+}
+
+func (a *app) showNodeDetails(w http.ResponseWriter, r *http.Request) {
+	profile, key := r.PathValue("profile"), r.PathValue("key")
+	p, ok := a.profiles[profile]
+	index, err := strconv.Atoi(r.PathValue("source"))
+	if !ok || err != nil || index < 0 {
+		http.NotFound(w, r)
+		return
+	}
+	value, err := a.readSettings()
+	if err != nil {
+		slog.Error("read settings for node details", "error", err)
+		http.Error(w, "unable to read node settings", http.StatusInternalServerError)
+		return
+	}
+	sources := value.withImportedSources(profile, p.Sources)
+	imported := index >= len(p.Sources)
+	_, removed := value.DeletedNodes[profile][key]
+	if index >= len(sources) || (removed && !imported) {
+		http.NotFound(w, r)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	source := sources[index]
+	nodes, _, err := a.loadSourceNodes(ctx, source, index)
+	if err != nil {
+		http.Error(w, "unable to read node source", http.StatusBadGateway)
+		return
+	}
+	for _, n := range nodes {
+		nodeKey, err := adminNodeKey(source, n, imported)
+		if err != nil {
+			slog.Error("identify node for administrator", "source", index+1, "error", err)
+			http.Error(w, "unable to identify node", http.StatusInternalServerError)
+			return
+		}
+		if nodeKey == key {
+			writeAdminNodeDetails(w, n)
+			return
+		}
+	}
+	http.NotFound(w, r)
+}
+
+func adminNodeKey(source source, n node, imported bool) (string, error) {
+	if imported {
+		return importedNodeKey(source.Node), nil
+	}
+	return sourceNodeKey(source, n)
+}
+
+func writeAdminNodeDetails(w http.ResponseWriter, n node) {
+	var details struct {
+		Format string `json:"format"`
+		Config string `json:"config"`
+	}
+	if len(n.surgeFields) > 0 {
+		details.Format = "Surge"
+		details.Config = n.name() + " = " + strings.Join(n.surgeFields, ", ")
+	} else {
+		config, err := yaml.Marshal(n.values)
+		if err != nil {
+			slog.Error("render administrator node configuration", "error", err)
+			http.Error(w, "unable to display node configuration", http.StatusInternalServerError)
+			return
+		}
+		details.Format = "YAML"
+		details.Config = strings.TrimSuffix(string(config), "\n")
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(details)
 }
 
 func (a *app) showAdminSettings(w http.ResponseWriter, r *http.Request) {

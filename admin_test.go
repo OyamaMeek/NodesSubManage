@@ -169,7 +169,7 @@ func TestAdminHomeListsNodesWithOneProfile(t *testing.T) {
 	}
 	form := url.Values{"links": {"trojan://sample@192.0.2.13:443#New%20Node"}}.Encode()
 	res, page = requestAdminTest(t, server, "POST", "/nodes/preview", form, nil, true)
-	if res.StatusCode != http.StatusOK || !strings.Contains(page, "New Node") || strings.Contains(page, ">demo<") {
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, "New Node") || strings.Contains(page, ">demo<") || strings.Contains(page, `data-node-details-url=`) {
 		t.Fatalf("preview without a profile field returned %d", res.StatusCode)
 	}
 	res, _ = requestAdminTest(t, server, "POST", "/nodes", form, nil, true)
@@ -180,6 +180,84 @@ func TestAdminHomeListsNodesWithOneProfile(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(page, "New Node") || !strings.Contains(page, "节点已保存") {
 		t.Fatalf("home returned %d after save without the new node", res.StatusCode)
 	}
+	res, details := requestAdminTest(t, server, "GET", nodeDetailsURLFromPage(t, page, "/nodes/details/demo/4/"), "", nil, true)
+	if res.StatusCode != http.StatusOK || !strings.Contains(details, `server: 192.0.2.13`) {
+		t.Fatalf("saved node details returned %d without its server", res.StatusCode)
+	}
+}
+
+func TestAdminHomeShowsNodeDetails(t *testing.T) {
+	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
+	dir := t.TempDir()
+	writeFixture(t, dir, "nodes.yaml", `proxies:
+  - name: '<script>Yaml Node</script>'
+    type: trojan
+    server: 2001:db8::10
+    port: 443
+    password: yaml-detail-password
+    network: ws
+    ws-opts:
+      path: /nested
+`)
+	writeFixture(t, dir, "nodes.conf", "[Proxy]\nSurge Node = snell, 192.0.2.11, 443, psk=surge-detail-password, version=4, test-url=https://example.com/ping\n")
+	path := writeFixture(t, dir, "profiles.yaml", "profiles:\n  demo:\n    sources:\n      - file: nodes.yaml\n      - file: nodes.conf\n")
+	a, err := loadApp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(a.handler())
+	defer server.Close()
+
+	res, page := requestAdminTest(t, server, "GET", "/", "", nil, false)
+	if res.StatusCode != http.StatusSeeOther || strings.Contains(page, "detail-password") {
+		t.Fatalf("unauthenticated home returned %d or exposed node configuration", res.StatusCode)
+	}
+	res, page = requestAdminTest(t, server, "GET", "/", "", nil, true)
+	if res.StatusCode != http.StatusOK || res.Header.Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("administrator home returned %d with Cache-Control %q", res.StatusCode, res.Header.Get("Cache-Control"))
+	}
+	for _, want := range []string{
+		`id="node-details-dialog"`, `aria-controls="node-details-dialog"`, `&lt;script&gt;Yaml Node&lt;/script&gt;`, `[2001:db8::10]:443`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("home missing %q", want)
+		}
+	}
+	if strings.Contains(page, "<script>Yaml Node</script>") || strings.Contains(page, "detail-password") {
+		t.Fatal("home emitted a node name as HTML or included credentials in the list")
+	}
+	for _, tc := range []struct {
+		path string
+		want []string
+	}{
+		{"/nodes/details/demo/0/", []string{`"format":"YAML"`, `password: yaml-detail-password`, `path: /nested`}},
+		{"/nodes/details/demo/1/", []string{`"format":"Surge"`, `Surge Node = snell, 192.0.2.11, 443, psk=surge-detail-password, version=4, test-url=https://example.com/ping`}},
+	} {
+		path := nodeDetailsURLFromPage(t, page, tc.path)
+		res, details := requestAdminTest(t, server, "GET", path, "", nil, false)
+		if res.StatusCode != http.StatusUnauthorized || strings.Contains(details, "detail-password") {
+			t.Fatalf("unauthenticated details returned %d or exposed credentials", res.StatusCode)
+		}
+		res, details = requestAdminTest(t, server, "GET", path, "", nil, true)
+		if res.StatusCode != http.StatusOK || res.Header.Get("Cache-Control") != "private, no-store" || res.Header.Get("Content-Type") != "application/json" {
+			t.Fatalf("details returned %d with headers %v", res.StatusCode, res.Header)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(details, want) {
+				t.Errorf("details missing %q", want)
+			}
+		}
+	}
+}
+
+func nodeDetailsURLFromPage(t *testing.T, page, prefix string) string {
+	t.Helper()
+	_, suffix, found := strings.Cut(page, `data-node-details-url="`+prefix)
+	key, _, _ := strings.Cut(suffix, `"`)
+	if !found || key == "" {
+		t.Fatalf("home did not render a node details URL starting with %q", prefix)
+	}
+	return prefix + key
 }
 
 func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
@@ -210,7 +288,7 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 		if res.StatusCode != http.StatusOK || !strings.Contains(page, `<dialog id="node-delete-dialog"`) || !strings.Contains(page, `action="/nodes/delete"`) || strings.Contains(page, "fixture-secret") || strings.Contains(page, "manual-secret") {
 			t.Fatalf("nodes page returned %d without credential-free delete controls", res.StatusCode)
 		}
-		_, row, found := strings.Cut(page, `<th scope="row">`+name+`</th>`)
+		_, row, found := strings.Cut(page, `>`+name+`</button></th>`)
 		row, _, _ = strings.Cut(row, "</tr>")
 		_, token, hasToken := strings.Cut(row, `data-delete-token="`)
 		token, _, _ = strings.Cut(token, `"`)
@@ -220,6 +298,8 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 		return url.Values{"node_token": {token}}
 	}
 	file := deletionForm("File Node")
+	_, page := requestAdminTest(t, server, "GET", "/?profile=home", "", nil, true)
+	fileDetails := nodeDetailsURLFromPage(t, page, "/nodes/details/home/0/")
 	const deletePath = "/nodes/delete"
 	if res, _ := requestAdminTest(t, server, "POST", deletePath, file.Encode(), nil, false); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated deletion returned %d", res.StatusCode)
@@ -246,6 +326,9 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 	}
 	confirmDelete(file)
 	confirmDelete(file)
+	if res, _ := requestAdminTest(t, server, "GET", fileDetails, "", nil, true); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("deleted node details returned %d", res.StatusCode)
+	}
 	res, page := requestAdminTest(t, server, "GET", "/?profile=home&node_deleted=1", "", nil, true)
 	if res.StatusCode != http.StatusOK || strings.Contains(page, "File Node") || !strings.Contains(page, "Manual Node") || !strings.Contains(page, "节点已删除") {
 		t.Fatal("list did not reflect the deletion")

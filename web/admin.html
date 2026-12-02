@@ -115,7 +115,17 @@
 
           {{if .Nodes}}
           <div class="table-scroll">{{template "node-table" .Nodes}}</div>
-          <dialog id="node-delete-dialog" class="node-delete-dialog" aria-labelledby="node-delete-title" aria-describedby="node-delete-description">
+          <dialog id="node-details-dialog" class="node-dialog node-details-dialog" aria-labelledby="node-details-title">
+            <div class="dialog-body">
+              <h2 id="node-details-title"></h2>
+              <p id="node-details-status" role="status"></p>
+              <pre class="node-config" tabindex="0" aria-labelledby="node-details-status" hidden><code></code></pre>
+            </div>
+            <form method="dialog" class="dialog-actions">
+              <button class="button" autofocus>关闭</button>
+            </form>
+          </dialog>
+          <dialog id="node-delete-dialog" class="node-dialog" aria-labelledby="node-delete-title" aria-describedby="node-delete-description">
             <div class="dialog-body">
               <h2 id="node-delete-title">删除节点？</h2>
               <p id="node-delete-description">将 <strong id="node-delete-name"></strong> 从当前订阅移除。</p>
@@ -286,8 +296,8 @@
   <thead><tr><th scope="col">节点名称</th><th scope="col">协议</th><th scope="col">地址</th>{{if $canDelete}}<th class="node-actions-cell" scope="col">操作</th>{{end}}</tr></thead>
   <tbody>
     {{range .}}
-    <tr>
-      <th scope="row">{{.Name}}</th>
+    <tr{{if .DetailsURL}} class="node-details-row"{{end}}>
+      <th scope="row">{{if .DetailsURL}}<button class="node-details-trigger" type="button" aria-haspopup="dialog" aria-controls="node-details-dialog" data-node-details-url="{{.DetailsURL}}">{{.Name}}</button>{{else}}{{.Name}}{{end}}</th>
       <td><span class="protocol" data-protocol="{{.Protocol}}">{{.Protocol}}</span></td>
       <td class="node-address"><code>{{.Address}}</code></td>
       {{if $canDelete}}
