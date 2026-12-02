@@ -447,6 +447,6 @@
   - `admin_credentials.go`、`admin_credentials_test.go`、`manage_test.go`、`web/admin.html`
   - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`94da3a82fc3c25f6f5e638954df587c567980b23 fix(admin): accept passwords with at least eight characters`
 
 ---
