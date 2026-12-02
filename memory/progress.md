@@ -4,7 +4,7 @@
 
 - [x] 验证自动分配版本、重跑和上限。
 - [x] 本地 Go 竞态测试、`go vet`、JavaScript 语法、示例命令和 Linux 两种架构构建及校验通过。
-- [ ] 推送并确认 GitHub Actions 与首次 Release 实际结果。
+- [x] GitHub Actions 的验证和发布任务均通过。`v0.0.1` 指向 `112684a`，公布的校验文件与两件二进制附件的 SHA-256 一致。
 
 ## 订阅管理工具
 

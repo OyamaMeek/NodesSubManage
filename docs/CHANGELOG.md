@@ -354,10 +354,11 @@
   - 面向 `main` 的 PR 验证 Go 和 JavaScript。推送到 `main` 的非文档变更通过检查后，自动发布 Linux amd64、arm64 和 SHA-256 校验文件。
   - 从 `v0.0.1` 开始递增补丁版本，`v0.0.999` 发布后停止分配。重跑保留原提交的版本号。
   - 本地 Git 标签回归测试、Go 竞态测试、`go vet`、JavaScript 语法、示例命令及 Linux 双架构构建和校验通过。
+  - [GitHub Actions 首轮运行](https://github.com/OyamaMeek/NodesSubManage/actions/runs/46837534025) 的验证和发布任务均通过。[v0.0.1](https://github.com/OyamaMeek/NodesSubManage/releases/tag/v0.0.1) 指向配置提交，校验文件与 GitHub 记录的两个二进制附件摘要一致。
 
 - **涉及文件**：
   - `.github/workflows/ci.yml`、`.github/scripts/release-tag.sh`、`.github/scripts/release-tag-test.sh`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交。
+- **Git 提交**：`112684abfcaa7170a8ab65af4550fe75e5431ae3 ci: automate tested GitHub releases`
 
 ---
