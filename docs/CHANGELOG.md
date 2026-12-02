@@ -394,6 +394,6 @@
   - `main.go`、`manage.go`、`manage_test.go`、`admin_credentials.go`、`settings.go`、`go.mod`、`go.sum`
   - `README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`e0b9b02c029cadc310db47b1094e1212bef49b28 feat(admin): add terminal password reset menu`
 
 ---
