@@ -10,13 +10,16 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
 
-const managementSettingsPath = "/var/lib/nodesub/settings.json"
+var managementSettingsPath = "/var/lib/nodesub/settings.json"
+
 const managementServiceUnit = "nodesub.service"
 
 func runManagement(ctx context.Context, args []string, in *os.File, out io.Writer) error {
@@ -45,34 +48,96 @@ func runManagement(ctx context.Context, args []string, in *os.File, out io.Write
 		return fmt.Errorf("设置终端模式失败：%w", err)
 	}
 	defer term.Restore(fd, state)
+	input, err := newInterruptibleFileReader(ctx, in)
+	if err != nil {
+		return fmt.Errorf("初始化终端输入失败：%w", err)
+	}
+	defer input.Close()
 	terminal := term.NewTerminal(struct {
 		io.Reader
 		io.Writer
-	}{in, out}, "")
+	}{input, out}, "")
 	instance := app{settingsPath: path}
-	result := make(chan error, 1)
-	go func() {
-		result <- runManagementMenu(ctx, terminal, instance.administratorPath(), path == managementSettingsPath)
-	}()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case err := <-result:
-		if errors.Is(err, io.EOF) {
-			return nil
+	err = runManagementMenu(ctx, terminal, instance.administratorPath(), path == managementSettingsPath)
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}
+
+type interruptibleFileReader struct {
+	ctx       context.Context
+	file      *os.File
+	wakeR     *os.File
+	wakeW     *os.File
+	stop      func() bool
+	closeWake sync.Once
+}
+
+func newInterruptibleFileReader(ctx context.Context, file *os.File) (*interruptibleFileReader, error) {
+	wakeR, wakeW, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	reader := &interruptibleFileReader{
+		ctx:   ctx,
+		file:  file,
+		wakeR: wakeR,
+		wakeW: wakeW,
+	}
+	reader.stop = context.AfterFunc(ctx, func() {
+		reader.closeWake.Do(func() { _ = wakeW.Close() })
+	})
+	return reader, nil
+}
+
+func (r *interruptibleFileReader) Close() {
+	r.stop()
+	r.closeWake.Do(func() { _ = r.wakeW.Close() })
+	_ = r.wakeR.Close()
+}
+
+func (r *interruptibleFileReader) Read(p []byte) (int, error) {
+	fds := []unix.PollFd{
+		{Fd: int32(r.file.Fd()), Events: unix.POLLIN},
+		{Fd: int32(r.wakeR.Fd()), Events: unix.POLLIN},
+	}
+	for {
+		if err := r.ctx.Err(); err != nil {
+			return 0, err
 		}
-		return err
+		fds[0].Revents = 0
+		fds[1].Revents = 0
+		_, err := unix.Poll(fds, -1)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		if err := r.ctx.Err(); err != nil {
+			return 0, err
+		}
+		if fds[1].Revents != 0 {
+			if err := r.ctx.Err(); err != nil {
+				return 0, err
+			}
+			return 0, io.EOF
+		}
+		if fds[0].Revents != 0 {
+			return r.file.Read(p)
+		}
 	}
 }
 
 func runManagementMenu(ctx context.Context, terminal *term.Terminal, path string, manageService bool) error {
 	options := "1. 强制重置管理员密码\n0. 退出菜单"
 	invalidChoice := "请输入 0 或 1。"
-	terminal.SetPrompt("请选择 [0-1] ")
+	prompt := "请选择 [0-1] "
 	if manageService {
 		options = "1. 强制重置管理员密码\n2. 启动服务\n3. 停止服务\n0. 退出菜单"
 		invalidChoice = "请输入 0、1、2 或 3。"
-		terminal.SetPrompt("请选择 [0-3] ")
+		prompt = "请选择 [0-3] "
 	}
 	for {
 		status := "自定义实例（请使用实例的启动方式查询和启停）"
@@ -82,7 +147,9 @@ func runManagementMenu(ctx context.Context, terminal *term.Terminal, path string
 		if _, err := fmt.Fprintf(terminal, "NodesSubManage 管理菜单\n服务状态：%s\n%s\n", status, options); err != nil {
 			return err
 		}
+		terminal.SetPrompt(prompt)
 		choice, err := terminal.ReadLine()
+		terminal.SetPrompt("")
 		if err != nil {
 			return err
 		}
@@ -92,13 +159,10 @@ func runManagementMenu(ctx context.Context, terminal *term.Terminal, path string
 		case choice == "0":
 			return nil
 		case choice == "1":
-			err := resetAdministratorPassword(terminal, path)
-			if errors.Is(err, io.EOF) {
-				return err
-			}
-			message = "管理员密码已重置。请启动服务后用新密码登录。"
+			var err error
+			message, err = resetManagedAdministratorPassword(ctx, terminal, path, manageService)
 			if err != nil {
-				message = err.Error()
+				return err
 			}
 		case manageService && (choice == "2" || choice == "3"):
 			action, label := "start", "启动服务"
@@ -117,11 +181,10 @@ func runManagementMenu(ctx context.Context, terminal *term.Terminal, path string
 	}
 }
 
-func managementServiceStatus(ctx context.Context) string {
+func managementServiceState(ctx context.Context) (loadState, activeState string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	output, err := runManagementSystemctl(ctx, "show", "--property=LoadState", "--property=ActiveState")
-	var loadState, activeState string
 	for line := range strings.SplitSeq(output, "\n") {
 		key, value, _ := strings.Cut(line, "=")
 		switch key {
@@ -131,6 +194,23 @@ func managementServiceStatus(ctx context.Context) string {
 			activeState = value
 		}
 	}
+	return loadState, activeState, err
+}
+
+func managementServiceNeedsStop(loadState, activeState string, err error) bool {
+	if err != nil || loadState == "not-found" {
+		return false
+	}
+	switch activeState {
+	case "active", "activating", "reloading":
+		return true
+	default:
+		return false
+	}
+}
+
+func managementServiceStatus(ctx context.Context) string {
+	loadState, activeState, err := managementServiceState(ctx)
 	if loadState == "not-found" {
 		return "未安装（找不到 " + managementServiceUnit + "）"
 	}
@@ -153,6 +233,81 @@ func managementServiceStatus(ctx context.Context) string {
 	default:
 		return activeState
 	}
+}
+
+func resetManagedAdministratorPassword(ctx context.Context, terminal *term.Terminal, path string, manageService bool) (string, error) {
+	stoppedService := false
+	if manageService {
+		loadState, activeState, err := managementServiceState(ctx)
+		if managementServiceNeedsStop(loadState, activeState, err) {
+			if _, err := fmt.Fprintln(terminal, "正在停止服务..."); err != nil {
+				return "", err
+			}
+			if _, err := runManagementSystemctl(ctx, "stop"); err != nil {
+				if ctx.Err() != nil {
+					return "", ctx.Err()
+				}
+				return fmt.Sprintf("停止服务失败：%v", err), nil
+			}
+			stoppedService = true
+		}
+	}
+
+	resetErr := resetAdministratorPassword(terminal, path)
+	if !stoppedService {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if errors.Is(resetErr, io.EOF) {
+			return "", resetErr
+		}
+		if resetErr != nil {
+			return resetErr.Error(), nil
+		}
+		return "管理员密码已重置。请启动服务后用新密码登录。", nil
+	}
+
+	// 独占文件锁已在 resetAdministratorPassword 返回时释放，此时可安全恢复服务运行。
+	_, writeErr := fmt.Fprintln(terminal, "正在重新启动服务...")
+	restartCtx := ctx
+	var cancel context.CancelFunc
+	if restartCtx.Err() != nil {
+		restartCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+	}
+	_, startErr := runManagementSystemctl(restartCtx, "start")
+
+	if ctx.Err() != nil {
+		statusLine := "服务已重新启动。"
+		if startErr != nil {
+			statusLine = fmt.Sprintf("重新启动服务失败：%v", startErr)
+		}
+		_, _ = fmt.Fprintln(terminal, statusLine)
+		return "", ctx.Err()
+	}
+	if writeErr != nil {
+		return "", writeErr
+	}
+	if errors.Is(resetErr, io.EOF) {
+		statusLine := "已取消重置，服务已重新启动。"
+		if startErr != nil {
+			statusLine = fmt.Sprintf("已取消重置，但重新启动服务失败：%v", startErr)
+		}
+		if _, err := fmt.Fprintln(terminal, statusLine); err != nil {
+			return "", err
+		}
+		return "", resetErr
+	}
+	if resetErr != nil {
+		if startErr != nil {
+			return fmt.Sprintf("%s\n重新启动服务失败：%v", resetErr.Error(), startErr), nil
+		}
+		return fmt.Sprintf("%s\n服务已重新启动。", resetErr.Error()), nil
+	}
+	if startErr != nil {
+		return fmt.Sprintf("管理员密码已重置，但重新启动服务失败：%v", startErr), nil
+	}
+	return "管理员密码已重置，服务已重新启动。请使用新密码登录。", nil
 }
 
 func runManagementSystemctl(ctx context.Context, args ...string) (string, error) {

@@ -87,9 +87,9 @@ Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.y
 sudo ln -s /usr/local/bin/nodesub /usr/local/bin/nsm
 ```
 
-在服务器的 root 终端输入 `nsm -manage`。菜单显示 `nodesub.service` 的当前状态，选择 `2` 启动服务、`3` 停止服务、`0` 退出菜单。
+在服务器的 root 终端输入 `nsm -manage`。菜单显示 `nodesub.service` 的当前状态，选择 `1` 强制重置管理员密码、`2` 启动服务、`3` 停止服务、`0` 退出菜单。
 
-重置密码时，先选 `3` 停止服务，再选 `1` 输入并确认新密码。输入不回显，无需登录面板或提供旧密码。重置成功后选 `2` 重新启动，用原用户名和新密码登录。旧会话会失效。
+重置密码时，选择 `1` 输入并确认新密码。若 `nodesub.service` 正在运行，菜单会自动先停止服务，完成后自动重新启动；即便校验失败或取消重置，也会恢复启动已停止的服务。若服务原本已停止，重置后保持停止状态，需选 `2` 启动。输入不回显，无需登录面板或提供旧密码。重置成功后用原用户名和新密码登录，旧会话会失效。
 
 自定义实例的启停由该实例的运行方式管理。停服后运行 `nsm -manage -settings /path/to/settings.json` 重置密码，路径与实例启动时使用的状态文件一致。手动启动且未传入 `-settings` 的实例使用 `<配置文件>.settings.json`。
 

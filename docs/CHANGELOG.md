@@ -487,3 +487,22 @@
 - **Git 提交**：`6081cb12267652597d8e212472b82ad2beb19319 docs(deploy): record AK password policy rollout`
 
 ---
+
+## [2026-12-02 22:22] 强制重置管理员密码时自动停服并恢复运行
+
+- **需求/问题描述**：
+  > 强制重置管理员密码时自动先停止服务，修改完再继续。
+
+- **实际实现的功能与改动**：
+  - 在 `nsm -manage` 默认服务菜单选择强制重置管理员密码时，先查询 `nodesub.service` 状态；处于 `active`、`activating` 或 `reloading` 时自动停止服务再重置密码，释放凭据文件独占锁后自动重新启动服务。
+  - 密码校验失败、锁冲突、用户按 `Ctrl+C`/`Ctrl+D` 取消或进程收到 `SIGTERM` 中断时，同样在释放锁后自动恢复启动已停止的服务；同时通过 `unix.Poll` 与唤醒管道支持中断等待输入，并避免密码输入中断后重绘多余菜单提示符。
+  - 服务原本已停止、故障、停止中、未安装、systemd 不可用以及自定义 `-settings` 实例不触发默认服务启停，保留原有提示与运行中互斥保护；同步更新 `README.md`。
+  - 伪终端回归测试覆盖修改前运行中拦截，以及修改后运行中重置成功、失败与取消自动恢复、原本已停止不自动启动、停服失败中止、重启失败提示及自定义实例隔离。`go test -race -count=1 .`、`go vet ./...`、`node --check web/admin.js web/login.js`、发布标签测试及 Linux `amd64`/`arm64` 构建均通过。
+
+- **涉及文件**：
+  - `manage.go`、`manage_test.go`、`go.mod`、`README.md`
+  - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---
