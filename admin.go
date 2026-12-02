@@ -10,10 +10,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
 	"slices"
@@ -50,6 +50,8 @@ type adminView struct {
 	Saved              bool
 	Deleted            bool
 	Error              string
+	Restored           bool
+	RestoreError       string
 }
 
 type adminProfile struct {
@@ -110,6 +112,7 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("POST /nodes/delete", a.requireAdmin(protect.Handler(http.HandlerFunc(a.deleteNode)).ServeHTTP))
 	mux.HandleFunc("POST /logout", a.requireAdmin(protect.Handler(http.HandlerFunc(a.logoutAdmin)).ServeHTTP))
 	mux.HandleFunc("GET /export", a.requireAdmin(a.exportData))
+	mux.HandleFunc("POST /restore", a.requireAdmin(protect.Handler(http.HandlerFunc(a.restoreData)).ServeHTTP))
 	mux.HandleFunc("GET /download/{profile}/{target}", a.requireAdmin(a.downloadConfig))
 }
 
@@ -275,23 +278,24 @@ func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int, view adminView) {
 	view.Page = "home"
+	state, err := a.readState()
 	if view.Profile == "" {
-		view.Profile = a.names()[0]
+		view.Profile = state.names()[0]
 	}
-	p, ok := a.profiles[view.Profile]
+	p, ok := state.profiles[view.Profile]
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	value, err := a.readSettings()
 	if err != nil {
 		slog.Error("read administrator settings", "error", err)
 		if view.Error == "" {
 			view.Error = "无法读取保存的节点。请检查服务日志。"
 		}
-		a.renderAdmin(w, r, http.StatusInternalServerError, view)
+		a.renderAdmin(w, r, state, http.StatusInternalServerError, view)
 		return
 	}
+	value := state.config.Settings
 	remoteCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	deleted := value.DeletedNodes[view.Profile]
@@ -321,23 +325,24 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 			view.Nodes = append(view.Nodes, row)
 		}
 	}
-	a.renderAdmin(w, r, status, view)
+	a.renderAdmin(w, r, state, status, view)
 }
 
 func (a *app) showNodeDetails(w http.ResponseWriter, r *http.Request) {
 	profile, key := r.PathValue("profile"), r.PathValue("key")
-	p, ok := a.profiles[profile]
-	index, err := strconv.Atoi(r.PathValue("source"))
-	if !ok || err != nil || index < 0 {
+	state, err := a.readState()
+	p, ok := state.profiles[profile]
+	index, indexErr := strconv.Atoi(r.PathValue("source"))
+	if !ok || indexErr != nil || index < 0 {
 		http.NotFound(w, r)
 		return
 	}
-	value, err := a.readSettings()
 	if err != nil {
 		slog.Error("read settings for node details", "error", err)
 		http.Error(w, "unable to read node settings", http.StatusInternalServerError)
 		return
 	}
+	value := state.config.Settings
 	sources := value.withImportedSources(profile, p.Sources)
 	imported := index >= len(p.Sources)
 	_, removed := value.DeletedNodes[profile][key]
@@ -398,13 +403,23 @@ func writeAdminNodeDetails(w http.ResponseWriter, n node) {
 }
 
 func (a *app) showAdminSettings(w http.ResponseWriter, r *http.Request) {
-	value, err := a.readSettings()
+	query := r.URL.Query()
+	a.renderSettings(w, r, http.StatusOK, adminView{Saved: query.Get("saved") == "1", Restored: query.Get("restored") == "1"})
+}
+
+func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int, view adminView) {
+	view.Page = "settings"
+	state, err := a.readState()
 	if err != nil {
 		slog.Error("read administrator settings", "error", err)
-		a.renderAdmin(w, r, http.StatusInternalServerError, adminView{Page: "settings", Error: "无法读取保存的设置。请检查服务日志。"})
-		return
+		if view.Error == "" {
+			view.Error = "无法读取保存的设置。请检查服务日志。"
+		}
+		status = http.StatusInternalServerError
+	} else if view.Error == "" {
+		view.INIURL = state.config.Settings.INIURL
 	}
-	a.renderAdmin(w, r, http.StatusOK, adminView{Page: "settings", INIURL: value.INIURL, Saved: r.URL.Query().Get("saved") == "1"})
+	a.renderAdmin(w, r, state, status, view)
 }
 
 func (a *app) updateSettings(w http.ResponseWriter, r *http.Request) {
@@ -415,57 +430,67 @@ func (a *app) updateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	value := settings{INIURL: strings.TrimSpace(r.PostForm.Get("ini_url"))}
 	if err := value.validate(); err != nil {
-		a.renderAdmin(w, r, http.StatusBadRequest, adminView{Page: "settings", INIURL: value.INIURL, Error: "请输入完整的 HTTP 或 HTTPS 直链，或留空。"})
+		a.renderSettings(w, r, http.StatusBadRequest, adminView{INIURL: value.INIURL, Error: "请输入完整的 HTTP 或 HTTPS 直链，或留空。"})
 		return
 	}
-	if err := a.changeSettings(func(saved *settings) bool {
+	if err := a.changeSettings("", func(saved *settings) bool {
 		saved.INIURL = value.INIURL
 		return true
 	}); err != nil {
 		slog.Error("save administrator settings", "error", err)
-		a.renderAdmin(w, r, http.StatusInternalServerError, adminView{Page: "settings", INIURL: value.INIURL, Error: "未能保存设置。请检查服务的状态目录权限。"})
+		a.renderSettings(w, r, http.StatusInternalServerError, adminView{INIURL: value.INIURL, Error: "未能保存设置。请检查服务的状态目录权限。"})
 		return
 	}
 	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
 }
 
 func (a *app) showNodeImport(w http.ResponseWriter, r *http.Request) {
-	a.renderAdmin(w, r, http.StatusOK, adminView{Page: "import", Profile: r.URL.Query().Get("profile")})
+	state, err := a.readState()
+	if err != nil {
+		http.Error(w, "unable to read node settings", http.StatusInternalServerError)
+		return
+	}
+	a.renderAdmin(w, r, state, http.StatusOK, adminView{Page: "import", Profile: r.URL.Query().Get("profile")})
 }
 
 func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
+	state, err := a.readState()
+	if err != nil {
+		http.Error(w, "unable to read node settings", http.StatusInternalServerError)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	if err := r.ParseForm(); err != nil || len(r.PostForm["profile"]) > 1 || len(r.PostForm["links"]) != 1 {
-		a.renderAdmin(w, r, http.StatusBadRequest, adminView{Page: "import", Error: "无法读取导入表单，请检查输入大小后重试。"})
+		a.renderAdmin(w, r, state, http.StatusBadRequest, adminView{Page: "import", Error: "无法读取导入表单，请检查输入大小后重试。"})
 		return
 	}
 	view := adminView{Page: "import", Profile: r.PostForm.Get("profile"), NodeImport: nodeImportView{Links: r.PostForm.Get("links")}}
-	if view.Profile == "" && len(a.profiles) == 1 {
-		view.Profile = a.names()[0]
+	if view.Profile == "" && len(state.profiles) == 1 {
+		view.Profile = state.names()[0]
 	}
 	form := &view.NodeImport
-	if _, ok := a.profiles[view.Profile]; !ok {
+	if _, ok := state.profiles[view.Profile]; !ok {
 		view.Error = "请选择要加入节点的订阅方案。"
-		a.renderAdmin(w, r, http.StatusBadRequest, view)
+		a.renderAdmin(w, r, state, http.StatusBadRequest, view)
 		return
 	}
 	preview := r.URL.Path == "/nodes/preview"
 	if preview && r.PostForm.Get("edit") == "1" {
-		a.renderAdmin(w, r, http.StatusOK, view)
+		a.renderAdmin(w, r, state, http.StatusOK, view)
 		return
 	}
 	links, nodes, err := parseNodeImport(form.Links)
 	if err != nil {
 		view.Error = err.Error()
-		a.renderAdmin(w, r, http.StatusBadRequest, view)
+		a.renderAdmin(w, r, state, http.StatusBadRequest, view)
 		return
 	}
 	if preview {
 		form.Links, form.Preview = strings.Join(links, "\n"), nodes
-		a.renderAdmin(w, r, http.StatusOK, view)
+		a.renderAdmin(w, r, state, http.StatusOK, view)
 		return
 	}
-	if err := a.changeSettings(func(saved *settings) bool {
+	if err := a.changeSettings(view.Profile, func(saved *settings) bool {
 		existing := saved.ImportedNodes[view.Profile]
 		merged := existing
 		for _, link := range links {
@@ -483,13 +508,17 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		saved.ImportedNodes[view.Profile] = merged
 		return true
 	}); err != nil {
+		if errors.Is(err, errProfileChanged) {
+			http.Error(w, "the subscription profile changed; reopen the node form", http.StatusConflict)
+			return
+		}
 		slog.Error("save imported nodes", "error", err)
 		view.Error = "未能保存节点。请检查服务的状态目录权限。"
-		a.renderAdmin(w, r, http.StatusInternalServerError, view)
+		a.renderAdmin(w, r, state, http.StatusInternalServerError, view)
 		return
 	}
 	location := "/?nodes_saved=1"
-	if len(a.profiles) > 1 {
+	if len(state.profiles) > 1 {
 		location += "&profile=" + view.Profile
 	}
 	http.Redirect(w, r, location+"#nodes", http.StatusSeeOther)
@@ -521,11 +550,21 @@ func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
 	profile, key := parts[0], parts[1]
 	name, nameErr := base64.RawURLEncoding.DecodeString(parts[2])
 	signature, signatureErr := base64.RawURLEncoding.DecodeString(parts[3])
-	if _, ok := a.profiles[profile]; !ok || nameErr != nil || signatureErr != nil || !hmac.Equal(signature, a.signNodeDeletion(strings.Join(parts[:3], "."))) {
+	if nameErr != nil || signatureErr != nil || !hmac.Equal(signature, a.signNodeDeletion(strings.Join(parts[:3], "."))) {
 		http.Error(w, "invalid node deletion token", http.StatusBadRequest)
 		return
 	}
-	if err := a.changeSettings(func(saved *settings) bool {
+	state, err := a.readState()
+	if err != nil {
+		slog.Error("read settings for node deletion", "error", err)
+		http.Error(w, "unable to read node settings", http.StatusInternalServerError)
+		return
+	}
+	if _, ok := state.profiles[profile]; !ok {
+		http.Error(w, "invalid node deletion token", http.StatusBadRequest)
+		return
+	}
+	if err := a.changeSettings(profile, func(saved *settings) bool {
 		if _, removed := saved.DeletedNodes[profile][key]; removed {
 			return false
 		}
@@ -551,12 +590,16 @@ func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
 		saved.DeletedNodes[profile][key] = cleanNodeName(string(name))
 		return true
 	}); err != nil {
+		if errors.Is(err, errProfileChanged) {
+			http.Error(w, "the subscription profile changed; reopen the node list", http.StatusConflict)
+			return
+		}
 		slog.Error("delete administrator node", "error", err)
 		a.renderNodeList(w, r, http.StatusInternalServerError, adminView{Profile: profile, Error: "未能删除节点。请检查服务的状态目录权限。"})
 		return
 	}
 	location := "/?node_deleted=1"
-	if len(a.profiles) > 1 {
+	if len(state.profiles) > 1 {
 		location += "&profile=" + profile
 	}
 	http.Redirect(w, r, location+"#nodes", http.StatusSeeOther)
@@ -591,12 +634,12 @@ func adminNodeFrom(n node) adminNode {
 	}
 }
 
-func (a *app) renderAdmin(w http.ResponseWriter, r *http.Request, status int, view adminView) {
+func (a *app) renderAdmin(w http.ResponseWriter, r *http.Request, state appState, status int, view adminView) {
 	view.DefaultINIURL = defaultINIURL
-	for _, name := range a.names() {
+	for _, name := range state.names() {
 		p := adminProfile{Name: name}
 		if view.Page == "settings" {
-			p.Subscription = subscriptionURL(r, name, "", a.profiles[name].token())
+			p.Subscription = subscriptionURL(r, name, "", state.profiles[name].token())
 		}
 		view.Profiles = append(view.Profiles, p)
 	}
@@ -611,40 +654,21 @@ func (a *app) renderAdmin(w http.ResponseWriter, r *http.Request, status int, vi
 	w.Write(output.Bytes())
 }
 
-func (a *app) exportData(w http.ResponseWriter, r *http.Request) {
-	config := a.config
-	var err error
-	config.Settings, err = a.readSettings()
-	if err != nil {
-		slog.Error("read current settings for export", "error", err)
-		http.Error(w, "unable to export data", http.StatusInternalServerError)
-		return
-	}
-	config.Profiles = maps.Clone(config.Profiles)
-	for name, p := range config.Profiles {
-		p.Sources = config.Settings.withImportedSources(name, p.Sources)
-		config.Profiles[name] = p
-	}
-	data, err := yaml.Marshal(config)
-	if err != nil {
-		slog.Error("export subscription data", "error", err)
-		http.Error(w, "unable to export data", http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
-	setAttachment(w, "nodesub-data.yaml")
-	w.Write(data)
-}
-
 func (a *app) downloadConfig(w http.ResponseWriter, r *http.Request) {
 	name, target := r.PathValue("profile"), targetType(r.PathValue("target"))
-	if _, ok := a.profiles[name]; !ok || target == "" {
+	state, err := a.readState()
+	if _, ok := state.profiles[name]; !ok || target == "" {
 		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		slog.Error("read settings for download", "error", err)
+		http.Error(w, "unable to generate subscription", http.StatusBadGateway)
 		return
 	}
 	extension := ".yaml"
 	if target == "surge" {
 		extension = ".conf"
 	}
-	a.writeConfiguration(w, r, name, target, name+"-"+target+extension, "")
+	a.writeConfiguration(w, r, state, name, target, name+"-"+target+extension, "")
 }

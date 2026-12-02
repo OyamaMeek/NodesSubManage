@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"io"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,6 +16,139 @@ import (
 )
 
 const adminTestToken = "example-admin-test-token-0123456789"
+
+func TestAdminRestoresJSONConfiguration(t *testing.T) {
+	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
+	t.Setenv("NODESUB_RESTORE_TOKEN", testToken)
+	t.Setenv("NODESUB_UNUSED_TEST_TOKEN", "unused-test-token-0123456789")
+	dir := t.TempDir()
+	writeMinimalRouting(t, dir)
+	writeFixture(t, dir, "nodes.txt", "snell://fixture-secret@192.0.2.10:443?version=4#File%20Node\n")
+	config := "sources:\n  main:\n    file: nodes.txt\nprofiles:\n  %s:\n    token_env: NODESUB_RESTORE_TOKEN\n    rules: routing.ini\n    sources: [{name: main}]\n"
+	newServer := func(path string) *httptest.Server {
+		t.Helper()
+		a, err := loadApp(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := httptest.NewServer(a.handler())
+		t.Cleanup(server.Close)
+		return server
+	}
+	original := newServer(writeFixture(t, dir, "original.yaml", fmt.Sprintf(config, "restored")))
+	destinationPath := writeFixture(t, dir, "destination.yaml", fmt.Sprintf(config, "current"))
+	destination := newServer(destinationPath)
+	const manualLink = "trojan://fixture-secret@192.0.2.11:443#Manual%20Node"
+	if res, _ := requestAdminTest(t, original, "POST", "/nodes", url.Values{"links": {manualLink}}.Encode(), nil, true); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("adding a node before export returned %d", res.StatusCode)
+	}
+	_, page := requestAdminTest(t, original, "GET", "/", "", nil, true)
+	_, token, _ := strings.Cut(page, `data-delete-token="`)
+	token, _, _ = strings.Cut(token, `"`)
+	if res, _ := requestAdminTest(t, original, "POST", "/nodes/delete", url.Values{"node_token": {token}, "confirm": {"1"}}.Encode(), nil, true); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("excluding a configured node before export returned %d", res.StatusCode)
+	}
+	res, backup := requestAdminTest(t, original, "GET", "/export", "", nil, true)
+	checkAttachment(t, res, "nodesub-data.json")
+	if res.Header.Get("Content-Type") != "application/json" || res.Header.Get("Cache-Control") != "private, no-store" || strings.Contains(backup, adminTestToken) || strings.Contains(backup, testToken) {
+		t.Fatal("backup response had incorrect headers or exposed environment credentials")
+	}
+	if res, page := requestAdminTest(t, destination, "GET", "/settings", "", nil, true); res.StatusCode != 200 || !strings.Contains(page, `action="/restore"`) || !strings.Contains(page, `enctype="multipart/form-data"`) {
+		t.Fatalf("settings did not contain the upload form, status %d", res.StatusCode)
+	}
+	for _, tc := range []struct {
+		name, input, confirm, origin string
+		auth                         bool
+		status                       int
+	}{
+		{"unauthenticated", backup, "1", "", false, 401},
+		{"cross-origin", backup, "1", "https://foreign.example", true, 403},
+		{"unconfirmed", backup, "", "", true, 400},
+		{"malformed", "{", "1", "", true, 400},
+		{"wrong version", `{"version":2,"profiles":{}}`, "1", "", true, 400},
+		{"trailing data", backup + "{}", "1", "", true, 400},
+		{"unconfigured local file", strings.Replace(backup, "nodes.txt", "other.txt", 1), "1", "", true, 400},
+		{"unconfigured token environment", strings.Replace(backup, "NODESUB_RESTORE_TOKEN", "NODESUB_UNUSED_TEST_TOKEN", 1), "1", "", true, 400},
+		{"unknown profile settings", strings.Replace(backup, `"imported_nodes": {`, `"imported_nodes": {"unknown":["`+manualLink+`"],`, 1), "1", "", true, 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if res := uploadAdminBackup(t, destination, tc.input, tc.confirm, tc.origin, tc.auth); res.StatusCode != tc.status {
+				t.Fatalf("restore returned %d, want %d", res.StatusCode, tc.status)
+			}
+			if res, body := requestAdminTest(t, destination, "GET", "/sub/current?token="+testToken, "", nil, false); res.StatusCode != 200 || !strings.Contains(body, "File Node") {
+				t.Fatalf("rejected backup changed the previous subscription, status %d", res.StatusCode)
+			}
+		})
+	}
+	for range 2 {
+		if res := uploadAdminBackup(t, destination, backup, "1", destination.URL, true); res.StatusCode != 303 || res.Header.Get("Location") != "/settings?restored=1" {
+			t.Fatalf("restore returned %d, redirect %q", res.StatusCode, res.Header.Get("Location"))
+		}
+	}
+	if res, page := requestAdminTest(t, destination, "GET", "/settings?restored=1", "", nil, true); res.StatusCode != 200 || !strings.Contains(page, "配置已恢复") {
+		t.Fatalf("restore confirmation was missing, status %d", res.StatusCode)
+	}
+	if res, _ := requestAdminTest(t, destination, "GET", "/sub/current?token="+testToken, "", nil, false); res.StatusCode != 404 {
+		t.Fatalf("replaced subscription still returned %d", res.StatusCode)
+	}
+	if res, _ := requestAdminTest(t, destination, "POST", "/settings", "ini_url=", nil, true); res.StatusCode != 303 {
+		t.Fatalf("saving settings after restore returned %d", res.StatusCode)
+	}
+	for _, server := range []*httptest.Server{destination, newServer(destinationPath)} {
+		for _, target := range []string{"clash", "surge"} {
+			res, body := requestAdminTest(t, server, "GET", "/sub/restored/"+target+"?token="+testToken, "", nil, false)
+			if res.StatusCode != 200 || !strings.Contains(body, "Manual Node") || strings.Contains(body, "File Node") {
+				t.Fatalf("restored %s subscription returned %d with incorrect nodes", target, res.StatusCode)
+			}
+		}
+	}
+	var output bytes.Buffer
+	if err := run(t.Context(), []string{"list", "-config", destinationPath}, &output); err != nil || output.String() != "restored\n" {
+		t.Fatalf("CLI did not use restored profiles: %q, err %v", output.String(), err)
+	}
+	output.Reset()
+	if err := run(t.Context(), []string{"convert", "-config", destinationPath, "-target", "surge"}, &output); err != nil || !strings.Contains(output.String(), "Manual Node") || strings.Contains(output.String(), "File Node") {
+		t.Fatalf("CLI conversion did not use the restored nodes: %v", err)
+	}
+}
+
+func uploadAdminBackup(t *testing.T, server *httptest.Server, backup, confirm, origin string, authenticated bool) *http.Response {
+	t.Helper()
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	file, err := form.CreateFormFile("backup", "nodesub-data.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(file, backup); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.WriteField("confirm", confirm); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequest("POST", server.URL+"/restore", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", form.FormDataContentType())
+	if origin != "" {
+		request.Header.Set("Origin", origin)
+	}
+	if authenticated {
+		request.SetBasicAuth("admin", adminTestToken)
+	}
+	client := *server.Client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	return response
+}
 
 func TestAutomaticSubscriptionMatchesClient(t *testing.T) {
 	dir := t.TempDir()
@@ -118,11 +253,14 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 		}
 	}
 	res, backup := requestAdminTest(t, server, "GET", "/export", "", nil, true)
-	checkAttachment(t, res, "nodesub-data.yaml")
-	if !strings.Contains(backup, "token_env: NODESUB_SECOND_TEST_TOKEN") || !strings.Contains(backup, "- name: main") || strings.Contains(backup, adminTestToken) {
+	checkAttachment(t, res, "nodesub-data.json")
+	if !strings.Contains(backup, `"token_env": "NODESUB_SECOND_TEST_TOKEN"`) || !strings.Contains(backup, `"name": "main"`) || strings.Contains(backup, adminTestToken) {
 		t.Fatal("data export lost source links or disclosed administrator credentials")
 	}
-	restored := newServer(writeFixture(t, dir, "restored.yaml", backup))
+	restored := newServer(writeFixture(t, dir, "restored.yaml", config))
+	if res := uploadAdminBackup(t, restored, backup, "1", "", true); res.StatusCode != 303 {
+		t.Fatalf("restoring the saved INI URL returned %d", res.StatusCode)
+	}
 	res, body := requestAdminTest(t, restored, "GET", "/sub/work/surge?token="+testToken, "", nil, false)
 	if res.StatusCode != 200 || !strings.Contains(body, "DOMAIN,fixed.example,DIRECT") {
 		t.Fatal("exported data could not restore the saved routing")
@@ -265,7 +403,8 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 	dir := t.TempDir()
 	writeFixture(t, dir, "nodes.txt", "snell://fixture-secret@192.0.2.10:443?version=4#File%20Node\n")
 	writeFixture(t, dir, "routing.ini", "[custom]\ncustom_proxy_group=Proxy`select`[]File Node`.*\nruleset=File Node,[]DOMAIN,example.test\nruleset=Proxy,[]FINAL\n")
-	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("sources:\n  main:\n    file: nodes.txt\nprofiles:\n  home:\n    token: '%s'\n    rules: routing.ini\n    sources: [{name: main}]\n  work:\n    token: '%s'\n    sources: [{name: main}]\n", testToken, testToken))
+	config := fmt.Sprintf("sources:\n  main:\n    file: nodes.txt\nprofiles:\n  home:\n    token: '%s'\n    rules: routing.ini\n    sources: [{name: main}]\n  work:\n    token: '%s'\n    sources: [{name: main}]\n", testToken, testToken)
+	path := writeFixture(t, dir, "profiles.yaml", config)
 	newServer := func(path string) *httptest.Server {
 		t.Helper()
 		a, err := loadApp(path)
@@ -355,8 +494,12 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 	}
 	assertSubscriptions(newServer(path))
 	res, backup := requestAdminTest(t, server, "GET", "/export", "", nil, true)
-	checkAttachment(t, res, "nodesub-data.yaml")
-	assertSubscriptions(newServer(writeFixture(t, dir, "restored.yaml", backup)))
+	checkAttachment(t, res, "nodesub-data.json")
+	restored := newServer(writeFixture(t, dir, "restored.yaml", config))
+	if res := uploadAdminBackup(t, restored, backup, "1", "", true); res.StatusCode != 303 {
+		t.Fatalf("restoring exclusions returned %d", res.StatusCode)
+	}
+	assertSubscriptions(restored)
 	confirmDelete(deletionForm("Manual Node"))
 	res, page = requestAdminTest(t, server, "GET", "/?profile=home", "", nil, true)
 	if res.StatusCode != http.StatusOK || !strings.Contains(page, "还没有节点") {
@@ -367,7 +510,7 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 		t.Fatalf("empty profile export returned %d", res.StatusCode)
 	}
 	res, backup = requestAdminTest(t, server, "GET", "/export", "", nil, true)
-	checkAttachment(t, res, "nodesub-data.yaml")
+	checkAttachment(t, res, "nodesub-data.json")
 	if strings.Contains(backup, manualLink) {
 		t.Fatal("deleted manual node remained in the backup")
 	}
@@ -466,8 +609,12 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	assertImported(server)
 	assertImported(newServer(path))
 	res, backup := requestAdminTest(t, server, "GET", "/export", "", cookie, false)
-	checkAttachment(t, res, "nodesub-data.yaml")
-	assertImported(newServer(writeFixture(t, dir, "restored.yaml", backup)))
+	checkAttachment(t, res, "nodesub-data.json")
+	restored := newServer(writeFixture(t, dir, "restored.yaml", config))
+	if res := uploadAdminBackup(t, restored, backup, "1", "", true); res.StatusCode != 303 {
+		t.Fatalf("restoring imported nodes returned %d", res.StatusCode)
+	}
+	assertImported(restored)
 }
 
 func TestAdminImportsShadowrocketVMess(t *testing.T) {

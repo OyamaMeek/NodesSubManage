@@ -70,19 +70,23 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 	}
+	state, err := app.readState()
+	if err != nil {
+		return err
+	}
 	switch command {
 	case "list":
-		for _, name := range app.names() {
+		for _, name := range state.names() {
 			if _, err := fmt.Fprintln(out, name); err != nil {
 				return err
 			}
 		}
 	case "convert":
 		name := *profileName
-		if name == "" && len(app.profiles) == 1 {
-			name = app.names()[0]
+		if name == "" && len(state.profiles) == 1 {
+			name = state.names()[0]
 		}
-		result, err := app.render(ctx, name, *target)
+		result, err := app.render(ctx, state, name, *target)
 		if err != nil {
 			return err
 		}
@@ -95,13 +99,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		if app.adminToken != "" && len(app.adminToken) < 24 {
 			return errors.New("NODESUB_ADMIN_TOKEN must have at least 24 characters")
 		}
-		if _, err := app.readSettings(); err != nil {
+		if err := state.validateTokens(); err != nil {
 			return err
-		}
-		for _, name := range app.names() {
-			if len(app.profiles[name].token()) < 24 {
-				return fmt.Errorf("profile %q needs a subscription token of at least 24 characters", name)
-			}
 		}
 		return serve(ctx, *listen, app.handler())
 	}

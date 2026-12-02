@@ -44,13 +44,15 @@ export NODESUB_ADMIN_TOKEN="$(openssl rand -hex 32)"
 
 管理首页列出当前订阅的节点。点击「新增节点」，每行粘贴一条分享链接，预览后保存。新增节点随订阅立即更新，服务重启后仍保留。只有一个订阅方案时自动使用该方案。需要配置文件时，从首页的「导出」菜单选择 Clash 或 Surge。
 
-点击节点行右侧的「删除」，在列表弹窗确认后从当前订阅方案移除该节点。文件和外部订阅仍可供其他方案使用，YAML 备份会保留当前方案的排除记录。分流规则直接引用已删除节点时，该规则使用 `REJECT`。当前方案没有节点时，添加节点后即可重新导出。
+点击节点行右侧的「删除」，在列表弹窗确认后从当前订阅方案移除该节点。文件和外部订阅仍可供其他方案使用，JSON 备份会保留当前方案的排除记录。分流规则直接引用已删除节点时，该规则使用 `REJECT`。当前方案没有节点时，添加节点后即可重新导出。
 
 顶部「设置」可保存全局 Subconverter INI 直链、复制自动识别订阅链接和导出备份。全局直链留空时，优先使用各方案的 `rules`，未指定 `rules` 的方案使用默认的 [HappaConfig.ini](https://document.happanetwork.com/HappaConfig/HappaConfig.ini)。保存的设置立即生效，重启后保留。
 
-数据导出生成可作为 `-config` 读取的 `nodesub-data.yaml`，包含当前设置、订阅方案、来源声明和网页添加的节点。环境变量仍由系统提供，外部文件仍通过原引用读取。导出的配置可能包含节点和订阅凭据。
+在「设置 → 备份与恢复」下载 `nodesub-data.json`。恢复时选择这个 JSON 文件，勾选覆盖确认，再点击「恢复配置」。订阅方案、来源声明、手动节点、排除记录和全局分流设置会立即恢复，并在重启后保留。备份可能包含节点和订阅凭据，请妥善保存。
 
-Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.yaml` 和 `/etc/nodesub/nodesub.env`，将设置写入 `/var/lib/nodesub/settings.json`，默认监听 `127.0.0.1:18989`。手动运行时可通过 `-settings` 指定状态文件，默认使用 `<配置文件>.settings.json`。更新 `profiles.yaml` 后重启服务。反向代理提供 HTTPS 时需转发原始 `Host` 并设置 `X-Forwarded-Proto: https`。
+迁移到另一台服务器时，请在目标服务的启动配置中声明备份引用的本地文件路径和订阅令牌环境变量名，并在部署环境中提供对应文件和变量值。相对路径以启动配置文件所在目录为基准。
+
+Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.yaml` 和 `/etc/nodesub/nodesub.env`，将网页设置和恢复后的配置写入 `/var/lib/nodesub/settings.json`，默认监听 `127.0.0.1:18989`。手动运行时可通过 `-settings` 指定状态文件，默认使用 `<配置文件>.settings.json`。状态文件中保存的恢复配置优先于 `profiles.yaml`，手动管理方案时可为启动命令指定另一个状态文件。反向代理提供 HTTPS 时需转发原始 `Host` 并设置 `X-Forwarded-Proto: https`。
 
 ### 从本机访问远程设置页
 

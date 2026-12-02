@@ -913,6 +913,18 @@ textarea {
   margin-bottom: 0;
 }
 
+.backup-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.backup-confirm input {
+  width: auto;
+  min-height: 0;
+  accent-color: var(--signal);
+}
+
 .subscription-list {
   display: grid;
   gap: 16px;

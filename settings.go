@@ -18,6 +18,20 @@ type settings struct {
 	DeletedNodes  map[string]map[string]string `json:"deleted_nodes,omitempty" yaml:"deleted_nodes,omitempty"`
 }
 
+type appState struct {
+	config   profileConfig
+	profiles map[string]profile
+	restored bool
+}
+
+type savedState struct {
+	settings
+	Sources  map[string]source  `json:"sources,omitempty"`
+	Profiles map[string]profile `json:"profiles,omitempty"`
+}
+
+var errProfileChanged = errors.New("the subscription profile no longer exists")
+
 func (s settings) withImportedSources(profile string, sources []source) []source {
 	sources = slices.Clip(sources)
 	for _, link := range s.ImportedNodes[profile] {
@@ -37,40 +51,61 @@ func (s settings) validate() error {
 	return nil
 }
 
-func (a *app) readSettings() (settings, error) {
+func (a *app) readState() (appState, error) {
+	state := a.base
 	data, err := os.ReadFile(a.settingsPath)
 	if errors.Is(err, os.ErrNotExist) {
-		value := a.config.Settings
-		value.DeletedNodes = maps.Clone(value.DeletedNodes)
-		for name, nodes := range value.DeletedNodes {
-			value.DeletedNodes[name] = maps.Clone(nodes)
-		}
-		return value, nil
+		return state, nil
 	}
 	if err != nil {
-		return settings{}, fmt.Errorf("read settings: %w", err)
+		return state, fmt.Errorf("read settings: %w", err)
 	}
-	var saved settings
+	var saved savedState
 	if err := json.Unmarshal(data, &saved); err != nil {
-		return settings{}, errors.New("invalid settings file")
+		return state, errors.New("invalid settings file")
+	}
+	if saved.Profiles != nil {
+		config := profileConfig{Settings: saved.settings, Sources: saved.Sources, Profiles: saved.Profiles}
+		profiles, err := resolveProfiles(config)
+		if err != nil {
+			return state, fmt.Errorf("restored configuration: %w", err)
+		}
+		return appState{config: config, profiles: profiles, restored: true}, nil
 	}
 	if err := saved.validate(); err != nil {
-		return settings{}, fmt.Errorf("saved settings: %w", err)
+		return state, fmt.Errorf("saved settings: %w", err)
 	}
-	return saved, nil
+	state.config.Settings = saved.settings
+	return state, nil
 }
 
-func (a *app) changeSettings(update func(*settings) bool) error {
+func (a *app) changeSettings(profile string, update func(*settings) bool) error {
 	a.settingsMu.Lock()
 	defer a.settingsMu.Unlock()
-	value, err := a.readSettings()
+	state, err := a.readState()
 	if err != nil {
 		return err
 	}
-	if !update(&value) {
+	if _, ok := state.profiles[profile]; profile != "" && !ok {
+		return errProfileChanged
+	}
+	value := &state.config.Settings
+	value.DeletedNodes = maps.Clone(value.DeletedNodes)
+	for name, nodes := range value.DeletedNodes {
+		value.DeletedNodes[name] = maps.Clone(nodes)
+	}
+	if !update(value) {
 		return nil
 	}
-	data, err := json.Marshal(value)
+	return a.writeState(state)
+}
+
+func (a *app) writeState(state appState) error {
+	saved := savedState{settings: state.config.Settings}
+	if state.restored {
+		saved.Sources, saved.Profiles = state.config.Sources, state.config.Profiles
+	}
+	data, err := json.Marshal(saved)
 	if err != nil {
 		return err
 	}

@@ -219,7 +219,7 @@
         <header class="page-head stacked">
           <div class="page-head-copy">
             <h1>设置</h1>
-            <p class="page-lead">配置全局分流直链、复制客户端订阅地址以及导出完整 YAML 备份。</p>
+            <p class="page-lead">管理全局分流、订阅链接与配置备份。</p>
           </div>
         </header>
 
@@ -268,18 +268,23 @@
 
           <section class="spec-row" aria-labelledby="backup-title">
             <div class="spec-meta">
-              <h2 id="backup-title">备份数据</h2>
-              <p class="spec-desc">导出包含全部节点来源、手动新增节点、排除记录与全局设置的 YAML 文件。</p>
+              <h2 id="backup-title">备份与恢复</h2>
+              <p class="spec-desc">JSON 备份包含订阅方案、节点来源、手动节点、排除记录和全局设置，也可能包含订阅与节点凭据。</p>
             </div>
             <div class="spec-body">
-              <div class="actions">
-                <a class="button" href="/export">
-                  <svg class="btn-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-                    <path d="M8 2.5v7.5m0 0-3-3m3 3 3-3M3 12.5h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                  </svg>
-                  <span>导出备份 YAML</span>
-                </a>
-              </div>
+              <form action="/restore" method="post" enctype="multipart/form-data" class="spec-form">
+                {{if .RestoreError}}<p class="notice error" role="alert">{{.RestoreError}}</p>{{end}}
+                {{if .Restored}}<p class="notice success" role="status">配置已恢复。</p>{{end}}
+                <div class="field">
+                  <label for="backup-file">JSON 备份文件</label>
+                  <input id="backup-file" name="backup" type="file" accept=".json,application/json" required>
+                </div>
+                <label class="hint backup-confirm"><input type="checkbox" name="confirm" value="1" required> 确认用备份覆盖当前配置</label>
+                <div class="actions">
+                  <a class="button" href="/export">下载 JSON 备份</a>
+                  <button class="button primary" type="submit">恢复配置</button>
+                </div>
+              </form>
             </div>
           </section>
         </div>

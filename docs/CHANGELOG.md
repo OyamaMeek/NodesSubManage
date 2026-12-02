@@ -310,3 +310,20 @@
 - **Git 提交**：`107774b81aeb758e58f9cd30d55383974787cf7a feat(admin): show node details on click`
 
 ---
+
+## [2026-12-02 15:47] JSON 配置备份与恢复
+
+- **需求/问题描述**：
+  > 配置备份使用 JSON，并提供恢复功能。
+
+- **实际实现的功能与改动**：
+  - 管理员在设置页可下载 JSON，或上传备份并确认覆盖。备份包含方案、来源、手动节点、排除记录和全局分流设置。
+  - 恢复复用管理员鉴权、跨源保护和配置校验，原子保存状态。恢复后立即更新订阅，重启后保留，CLI 读取相同配置。
+  - Go 竞态测试、`go vet`、前端脚本语法检查与 Linux amd64 构建通过。本地运行二进制验证管理员会话、JSON 下载和上传，以及重启后的 Clash、Surge 订阅。
+
+- **涉及文件**：
+  - `backup.go`、`admin.go`、`admin_test.go`、`app.go`、`main.go`、`settings.go`、`web/admin.html`、`web/admin.css`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

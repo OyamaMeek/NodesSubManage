@@ -30,23 +30,23 @@ const (
 )
 
 type source struct {
-	Name string `yaml:"name,omitempty"`
-	URL  string `yaml:"url,omitempty"`
-	File string `yaml:"file,omitempty"`
-	Node string `yaml:"node,omitempty"`
+	Name string `yaml:"name,omitempty" json:"name,omitempty"`
+	URL  string `yaml:"url,omitempty" json:"url,omitempty"`
+	File string `yaml:"file,omitempty" json:"file,omitempty"`
+	Node string `yaml:"node,omitempty" json:"node,omitempty"`
 }
 
 type profile struct {
-	Sources  []source `yaml:"sources"`
-	Rules    string   `yaml:"rules,omitempty"`
-	Token    string   `yaml:"token,omitempty"`
-	TokenEnv string   `yaml:"token_env,omitempty"`
+	Sources  []source `yaml:"sources" json:"sources"`
+	Rules    string   `yaml:"rules,omitempty" json:"rules,omitempty"`
+	Token    string   `yaml:"token,omitempty" json:"token,omitempty"`
+	TokenEnv string   `yaml:"token_env,omitempty" json:"token_env,omitempty"`
 }
 
 type profileConfig struct {
-	Settings settings           `yaml:"settings,omitempty"`
-	Sources  map[string]source  `yaml:"sources,omitempty"`
-	Profiles map[string]profile `yaml:"profiles"`
+	Settings settings           `yaml:"settings,omitempty" json:"settings"`
+	Sources  map[string]source  `yaml:"sources,omitempty" json:"sources,omitempty"`
+	Profiles map[string]profile `yaml:"profiles" json:"profiles"`
 }
 
 type app struct {
@@ -54,8 +54,7 @@ type app struct {
 	settingsPath string
 	settingsMu   sync.Mutex
 	adminToken   string
-	config       profileConfig
-	profiles     map[string]profile
+	base         appState
 	client       *http.Client
 }
 
@@ -84,6 +83,15 @@ func loadApp(path string) (*app, error) {
 	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
 		return nil, errors.New("profile configuration must contain one YAML document")
 	}
+	profiles, err := resolveProfiles(config)
+	if err != nil {
+		return nil, err
+	}
+	result.base = appState{config: config, profiles: profiles}
+	return result, nil
+}
+
+func resolveProfiles(config profileConfig) (map[string]profile, error) {
 	if len(config.Profiles) == 0 {
 		return nil, errors.New("configure at least one profile")
 	}
@@ -95,7 +103,7 @@ func loadApp(path string) (*app, error) {
 			return nil, fmt.Errorf("source %q must have exactly one url, file, or node", name)
 		}
 	}
-	result.profiles = make(map[string]profile, len(config.Profiles))
+	profiles := make(map[string]profile, len(config.Profiles))
 	for name, p := range config.Profiles {
 		if !profileID.MatchString(name) || len(p.Sources) == 0 || (p.Token != "" && p.TokenEnv != "") {
 			return nil, fmt.Errorf("invalid profile %q: check its name, sources, and token settings", name)
@@ -111,10 +119,9 @@ func loadApp(path string) (*app, error) {
 			}
 			p.Sources[i] = s
 		}
-		result.profiles[name] = p
+		profiles[name] = p
 	}
-	result.config = config
-	return result, nil
+	return profiles, nil
 }
 
 func (s source) valid() bool {
@@ -138,13 +145,22 @@ func (p profile) token() string {
 	return p.Token
 }
 
-func (a *app) names() []string {
-	names := make([]string, 0, len(a.profiles))
-	for name := range a.profiles {
+func (s appState) names() []string {
+	names := make([]string, 0, len(s.profiles))
+	for name := range s.profiles {
 		names = append(names, name)
 	}
 	slices.Sort(names)
 	return names
+}
+
+func (s appState) validateTokens() error {
+	for _, name := range s.names() {
+		if len(s.profiles[name].token()) < 24 {
+			return fmt.Errorf("profile %q needs a subscription token of at least 24 characters", name)
+		}
+	}
+	return nil
 }
 
 func (a *app) handler() http.Handler {
@@ -169,7 +185,8 @@ func (a *app) subscription(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	target = targetType(target)
-	p, ok := a.profiles[name]
+	state, err := a.readState()
+	p, ok := state.profiles[name]
 	queryToken := r.URL.Query().Get("token")
 	provided := queryToken
 	if header, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); bearer {
@@ -179,15 +196,20 @@ func (a *app) subscription(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if err != nil {
+		slog.Error("read settings for subscription", "error", err)
+		http.Error(w, "unable to generate subscription", http.StatusBadGateway)
+		return
+	}
 	managedURL := ""
 	if target == "surge" && queryToken != "" && validToken(p.token(), queryToken) {
 		managedURL = subscriptionURL(r, name, "surge", queryToken)
 	}
-	a.writeConfiguration(w, r, name, target, "", managedURL)
+	a.writeConfiguration(w, r, state, name, target, "", managedURL)
 }
 
-func (a *app) writeConfiguration(w http.ResponseWriter, r *http.Request, name, target, filename, managedURL string) {
-	result, err := a.render(r.Context(), name, target)
+func (a *app) writeConfiguration(w http.ResponseWriter, r *http.Request, state appState, name, target, filename, managedURL string) {
+	result, err := a.render(r.Context(), state, name, target)
 	if errors.Is(err, errNoNodesRemaining) {
 		http.Error(w, errNoNodesRemaining.Error(), http.StatusConflict)
 		return
@@ -236,8 +258,8 @@ func subscriptionURL(r *http.Request, profile, target, token string) string {
 	return link.String()
 }
 
-func (a *app) render(ctx context.Context, name, target string) (conversion, error) {
-	p, ok := a.profiles[name]
+func (a *app) render(ctx context.Context, state appState, name, target string) (conversion, error) {
+	p, ok := state.profiles[name]
 	if !ok {
 		return conversion{}, fmt.Errorf("unknown or missing profile %q", name)
 	}
@@ -247,10 +269,7 @@ func (a *app) render(ctx context.Context, name, target string) (conversion, erro
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	settings, err := a.readSettings()
-	if err != nil {
-		return conversion{}, err
-	}
+	settings := state.config.Settings
 	routing, err := a.loadRouting(ctx, firstNonempty(settings.INIURL, p.Rules, defaultINIURL))
 	if err != nil {
 		return conversion{}, err
