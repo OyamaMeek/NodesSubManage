@@ -484,6 +484,6 @@
   - AK 上的 `/usr/local/bin/nodesub`
   - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`6081cb12267652597d8e212472b82ad2beb19319 docs(deploy): record AK password policy rollout`
 
 ---
