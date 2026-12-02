@@ -459,12 +459,13 @@
 - **实际实现的功能与改动**：
   - 下载并校验适合当前架构的正式发布版，初始化默认订阅配置，安装终端管理命令和 systemd 服务。服务通过回环健康检查后启用开机启动。
   - 重复执行时保留现有二进制、配置、订阅令牌和管理员状态。README 记录安装、首登和远程访问步骤。
-  - Bash 语法和参数检查、Linux 双架构构建以及 v0.0.4 双架构发行附件 SHA-256 校验通过。新增 GitHub Actions 安装回归测试，等待实际运行。
+  - Bash 语法和参数检查、Go 竞态测试、`go vet`、JavaScript 语法检查、Git 标签回归测试、Linux 双架构构建和 v0.0.4 双架构发行附件 SHA-256 校验通过。
+  - GitHub Actions 在 Linux amd64 的 systemd 环境验证首次安装、开机启动、管理员鉴权、节点导入、订阅导出和重跑后文件保留。[安装回归测试](https://github.com/OyamaMeek/NodesSubManage/actions/runs/46880163753/job/143456760655)
 
 - **涉及文件**：
   - `install.sh`、`README.md`、`.github/scripts/install-test.sh`、`.github/workflows/ci.yml`
   - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`5c649ebfe8a642a4e1c340fe429dc33b5746ae0a feat(deploy): add one-command Linux installer`
 
 ---
