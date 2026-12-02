@@ -424,11 +424,12 @@
 - **实际实现的功能与改动**：
   - 默认菜单读取 systemd 的 `nodesub.service` 状态，支持启停并在每次返回菜单时刷新。重置密码成功后可以在同一菜单启动服务。
   - 伪终端覆盖缺少 systemd、重置后返回和自定义实例。Go 竞态测试、`go vet`、JavaScript 语法、Git 标签回归测试和 Linux 双架构构建通过。
-  - HK-AK 的独立 systemd 用户实例验证未安装状态、启动、停止、再次启动和 HTTP 健康检查。线上应用进程持续运行。
+  - 独立 systemd 实例验证未安装状态、启动、停止、再次启动和 HTTP 健康检查。
+  - GitHub CI 检查和发布通过，已校验 `v0.0.4` Linux amd64 发行附件。[CI 结果](https://github.com/OyamaMeek/NodesSubManage/actions/runs/46868348764)、[发行附件](https://github.com/OyamaMeek/NodesSubManage/releases/tag/v0.0.4)
 
 - **涉及文件**：
   - `manage.go`、`manage_test.go`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`97dd82a1c0c2d793420be86d8652be626c128b81 feat(cli): manage service lifecycle from terminal menu`
 
 ---
