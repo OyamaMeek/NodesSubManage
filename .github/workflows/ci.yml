@@ -26,6 +26,8 @@ jobs:
           cache-dependency-path: go.sum
       - name: Test release versioning
         run: bash .github/scripts/release-tag-test.sh
+      - name: Test one-command Linux installation
+        run: sudo bash .github/scripts/install-test.sh
       - name: Test Go code
         run: go test -race -count=1 ./...
       - name: Vet Go code

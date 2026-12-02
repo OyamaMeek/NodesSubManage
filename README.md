@@ -2,6 +2,24 @@
 
 用 Go 合并多个代理订阅和单节点，按 Subconverter INI 生成 Mihomo（Clash Meta）和 Surge 配置。一个配置文件可以定义多个订阅方案，每个方案可以复用来源、选择自己的分流文件并配置独立订阅令牌。
 
+## 一键安装
+
+在使用 systemd 的 Linux amd64 或 arm64 服务器上运行。脚本需要 root 权限，以及 `curl`、`openssl`、`flock` 和 `sha256sum`。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/OyamaMeek/NodesSubManage/main/install.sh -o install.sh && sudo bash install.sh
+```
+
+脚本下载并校验 GitHub 最新正式版的二进制，创建默认订阅方案，安装并启用 `nodesub.service`，同时提供 `sudo nsm -manage`。重复运行会保留已安装的二进制、配置、订阅令牌和管理员凭据。
+
+管理面板监听服务器的 `127.0.0.1:18989`。从本机访问时，先按[远程访问说明](#从本机访问远程设置页)建立 SSH 端口转发，再打开 `http://127.0.0.1:18989/`。首次登录用户名是 `admin`，初始密码在服务器上查询。
+
+```sh
+sudo journalctl -u nodesub.service -g 'Initial administrator token:'
+```
+
+登录后，在「新增节点」中添加节点，从「设置」复制订阅地址。需要公网 HTTPS 时，按[反向代理说明](#公网-https-反向代理)配置。
+
 ## 使用
 
 ```sh
@@ -63,7 +81,7 @@ Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.y
 
 ### 终端管理服务与管理员密码
 
-将支持管理菜单的 `nodesub` 安装到 `/usr/local/bin/nodesub`。首次安装或升级后启动服务一次，并为同一个二进制设置 `nsm` 命令名。
+一键安装会配置 `nsm` 命令。手动安装时，将支持管理菜单的 `nodesub` 安装到 `/usr/local/bin/nodesub`，启动服务一次，再设置 `nsm` 命令名。
 
 ```sh
 sudo ln -s /usr/local/bin/nodesub /usr/local/bin/nsm
