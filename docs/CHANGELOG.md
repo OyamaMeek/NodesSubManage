@@ -376,6 +376,6 @@
 - **涉及文件**：
   - `admin_credentials.go`、`admin_credentials_test.go`、`admin.go`、`admin_test.go`、`app.go`、`main.go`、`settings.go`、`web/admin.html`、`web/login.html`、`web/login.js`、`deploy/nodesub.service`、`.gitignore`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`0de14158c33a907015b50800428bc985aed1d60d feat(admin): bootstrap and manage administrator credentials`
 
 ---
