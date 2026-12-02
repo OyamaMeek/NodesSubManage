@@ -327,3 +327,20 @@
 - **Git 提交**：`dd5f692310e5f30dcd1196ea1c11f0edbdf3cb96 feat(admin): add JSON configuration backup and restore`
 
 ---
+
+## [2026-12-02 15:52] 在 HK-AK 发布 JSON 备份与恢复
+
+- **需求/问题描述**：
+  > 将支持 JSON 备份与恢复的版本部署到 AK。
+
+- **实际实现的功能与改动**：
+  - 从 `6c92b7fa3e03a4150d388a3413eac3ebabf57a03` 构建 Linux amd64 二进制，原子替换并校验安装文件 SHA-256 `db196ba12bd44833adbf58326c5ff7197064735ef0b88ab90604037ee7b6c8b5`。上一版备份位于 `/root/nodesub-deploy-6c92b7f.4DM1IV/nodesub-previous`。
+  - Go 竞态测试通过。AK 独立实例验证下载、恢复确认、实际恢复和重启后的 Clash、Surge 订阅。
+  - 应用与 Caddy 正常运行，回环和可信公网 HTTPS 检查通过。公网验证管理员登录、设置页、JSON 附件、拒绝未确认的恢复及两种订阅。线上配置与状态文件的校验值与部署前一致。
+
+- **涉及文件**：
+  - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---
