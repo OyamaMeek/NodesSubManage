@@ -52,6 +52,8 @@ type adminView struct {
 	Error              string
 	Restored           bool
 	RestoreError       string
+	CredentialUsername string
+	CredentialError    string
 }
 
 type adminProfile struct {
@@ -69,13 +71,14 @@ type adminNode struct {
 }
 
 type loginView struct {
-	Username  string
-	Error     string
-	LoggedOut bool
+	Username           string
+	Error              string
+	LoggedOut          bool
+	CredentialsUpdated bool
 }
 
 func (a *app) registerAdmin(mux *http.ServeMux) {
-	if len(a.adminToken) < 24 {
+	if a.admin.Load() == nil {
 		return
 	}
 	protect := http.NewCrossOriginProtection()
@@ -104,6 +107,7 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /settings", a.requireAdmin(a.showAdminSettings))
 	mux.HandleFunc("POST /settings", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateSettings)).ServeHTTP))
+	mux.HandleFunc("POST /settings/credentials", a.withAdminHeaders(protect.Handler(http.HandlerFunc(a.updateAdminCredentials)).ServeHTTP))
 	nodeImport := a.requireAdmin(protect.Handler(http.HandlerFunc(a.importNodes)).ServeHTTP)
 	mux.HandleFunc("GET /nodes/new", a.requireAdmin(a.showNodeImport))
 	mux.HandleFunc("GET /nodes/details/{profile}/{source}/{key}", a.requireAdmin(a.showNodeDetails))
@@ -143,33 +147,29 @@ func (a *app) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (a *app) isAdminAuthenticated(r *http.Request) bool {
-	if a.validAdminSession(r) {
+	return a.admin.Load().authenticated(r)
+}
+
+func (a *administrator) authenticated(r *http.Request) bool {
+	if a.validSession(r) {
 		return true
 	}
 	user, password, ok := r.BasicAuth()
-	return ok && user == "admin" && validToken(a.adminToken, password)
+	return ok && user == a.Username && a.matchesPassword(password)
 }
 
-func (a *app) sessionSecret() []byte {
-	sum := sha256.Sum256([]byte("nodesub-admin-session-v1\x00" + a.adminToken))
-	return sum[:]
-}
-
-func (a *app) issueAdminSession(now time.Time) (string, error) {
+func (a *administrator) issueSession(now time.Time) (string, error) {
 	nonce := make([]byte, 16)
 	if _, err := rand.Read(nonce); err != nil {
 		return "", err
 	}
 	payload := strconv.FormatInt(now.Add(adminSessionTTL).Unix(), 16) + "." + hex.EncodeToString(nonce)
-	mac := hmac.New(sha256.New, a.sessionSecret())
+	mac := hmac.New(sha256.New, a.SessionKey)
 	mac.Write([]byte(payload))
 	return payload + "." + hex.EncodeToString(mac.Sum(nil)), nil
 }
 
-func (a *app) validAdminSession(r *http.Request) bool {
-	if len(a.adminToken) < 24 {
-		return false
-	}
+func (a *administrator) validSession(r *http.Request) bool {
 	cookie, err := r.Cookie(adminSessionCookieName)
 	if err != nil {
 		return false
@@ -189,7 +189,7 @@ func (a *app) validAdminSession(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
-	mac := hmac.New(sha256.New, a.sessionSecret())
+	mac := hmac.New(sha256.New, a.SessionKey)
 	mac.Write([]byte(parts[0] + "." + parts[1]))
 	return hmac.Equal(mac.Sum(nil), providedMAC)
 }
@@ -219,14 +219,17 @@ func (a *app) showAdminEntry(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *app) showLogin(w http.ResponseWriter, r *http.Request) {
-	if a.isAdminAuthenticated(r) {
+	credentials := a.admin.Load()
+	if credentials.authenticated(r) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	a.renderLogin(w, http.StatusOK, loginView{
-		Username:  "admin",
-		LoggedOut: r.URL.Query().Get("logged_out") == "1",
-	})
+	query := r.URL.Query()
+	view := loginView{LoggedOut: query.Get("logged_out") == "1", CredentialsUpdated: query.Get("credentials_updated") == "1"}
+	if credentials.Username == defaultAdminUsername {
+		view.Username = defaultAdminUsername
+	}
+	a.renderLogin(w, http.StatusOK, view)
 }
 
 func (a *app) submitLogin(w http.ResponseWriter, r *http.Request) {
@@ -237,14 +240,15 @@ func (a *app) submitLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	username := strings.TrimSpace(r.PostForm.Get("username"))
 	password := r.PostForm.Get("password")
-	if username != "admin" || !validToken(a.adminToken, password) {
+	credentials := a.admin.Load()
+	if username != credentials.Username || !credentials.matchesPassword(password) {
 		a.renderLogin(w, http.StatusUnauthorized, loginView{
 			Username: username,
-			Error:    "用户名或管理员令牌不正确，请核对后重试。",
+			Error:    "用户名或密码不正确，请核对后重试。",
 		})
 		return
 	}
-	token, err := a.issueAdminSession(time.Now())
+	token, err := credentials.issueSession(time.Now())
 	if err != nil {
 		slog.Error("issue administrator session", "error", err)
 		http.Error(w, "unable to create login session", http.StatusInternalServerError)
@@ -409,6 +413,9 @@ func (a *app) showAdminSettings(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int, view adminView) {
 	view.Page = "settings"
+	if view.CredentialUsername == "" {
+		view.CredentialUsername = a.admin.Load().Username
+	}
 	state, err := a.readState()
 	if err != nil {
 		slog.Error("read administrator settings", "error", err)
@@ -530,7 +537,7 @@ func (a *app) nodeDeletionToken(profile, key, name string) string {
 }
 
 func (a *app) signNodeDeletion(payload string) []byte {
-	mac := hmac.New(sha256.New, a.sessionSecret())
+	mac := hmac.New(sha256.New, a.admin.Load().SessionKey)
 	mac.Write([]byte("nodesub-delete-v1\x00" + payload))
 	return mac.Sum(nil)
 }

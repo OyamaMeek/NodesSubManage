@@ -51,7 +51,7 @@
       <section class="auth-panel" aria-labelledby="login-title">
         <header class="auth-header">
           <h1 id="login-title">管理员登录</h1>
-          <p class="subtitle">输入管理员账号与令牌以进入控制台。</p>
+          <p class="subtitle">输入管理员用户名和密码。首次登录可使用服务启动时输出的令牌。</p>
         </header>
 
         <form class="auth-form" action="/login" method="post" novalidate>
@@ -65,14 +65,14 @@
               autocomplete="username"
               autocapitalize="off"
               spellcheck="false"
-              placeholder="admin"
+              placeholder="请输入用户名"
               maxlength="64"
               required
             >
           </div>
 
           <div class="field">
-            <label for="password">管理员令牌</label>
+            <label for="password">密码</label>
             <div class="password-wrap">
               <input
                 id="password"
@@ -81,7 +81,7 @@
                 autocomplete="current-password"
                 autocapitalize="off"
                 spellcheck="false"
-                placeholder="请输入 NODESUB_ADMIN_TOKEN"
+                placeholder="请输入密码或初始令牌"
                 maxlength="512"
                 required
               >
@@ -91,13 +91,14 @@
                 data-toggle-password
                 aria-controls="password"
                 aria-pressed="false"
-                aria-label="显示管理员令牌"
+                aria-label="显示密码"
               >显示</button>
             </div>
           </div>
 
           {{if .Error}}<p class="feedback error" role="alert">{{.Error}}</p>{{end}}
           {{if .LoggedOut}}<p class="feedback success" role="status">已退出登录。</p>{{end}}
+          {{if .CredentialsUpdated}}<p class="feedback success" role="status">管理员凭据已更新，请重新登录。</p>{{end}}
           <p class="feedback error client-error" role="alert" id="client-error" hidden></p>
 
           <button class="submit-btn" type="submit" id="submit-btn">登录管理页</button>

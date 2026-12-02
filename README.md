@@ -40,13 +40,14 @@ profiles:
 
 ```sh
 export NODESUB_DEMO_TOKEN="$(openssl rand -hex 32)"
-export NODESUB_ADMIN_TOKEN="$(openssl rand -hex 32)"
 ./nodesub serve -config examples/profiles.yaml -listen 127.0.0.1:18989
 ```
 
 健康检查为 `GET /healthz`。客户端可以使用同一个 `/sub/demo?token=<订阅令牌>` 地址。服务按照 User-Agent 为 Surge 返回 `.conf`，为 Clash、Mihomo 及未识别的客户端返回 YAML。也可以显式使用 `/sub/demo/clash` 或 `/sub/demo/surge`。两种地址均支持查询参数 `token` 和 `Authorization: Bearer <订阅令牌>`。通过 URL 令牌订阅的 Surge 配置会附上固定为 Surge 格式的更新地址。
 
-直接访问根路径 `/` 进入管理主界面。首次打开或未登录访问 `/` 时自动跳转到 `/login`，输入用户名 `admin` 和 `NODESUB_ADMIN_TOKEN` 登录。登录成功后写入 24 小时有效的签名 `HttpOnly` 会话 Cookie，并跳转到 `/`。已登录访问 `/login` 会自动跳回 `/`。管理接口需要管理员会话或 HTTP Basic Auth。退出登录后回到 `/login` 登录页。旧 `/Happadmin` 与 `/admin` 路径及其子路径返回 `404`。
+全新实例首次启动时会输出一行 `Initial administrator token: …`。打开 `/`，进入 `/login` 后，用用户名 `admin` 和这枚令牌登录。重启时沿用已保存的凭据。已有部署升级时会一次性导入原 `NODESUB_ADMIN_TOKEN`，请用原令牌重新登录。
+
+在「设置 → 管理员账号」输入当前密码，即可单独修改用户名、密码，或同时修改两项。保存后，已登录的会话失效，使用更新后的凭据重新登录。管理接口也支持使用当前凭据进行 HTTP Basic Auth。网页登录会创建有效期为 24 小时的签名 `HttpOnly` Cookie。
 
 管理首页列出当前订阅的节点。点击「新增节点」，每行粘贴一条分享链接，预览后保存。新增节点随订阅立即更新，服务重启后仍保留。只有一个订阅方案时自动使用该方案。需要配置文件时，从首页的「导出」菜单选择 Clash 或 Surge。
 
@@ -54,11 +55,11 @@ export NODESUB_ADMIN_TOKEN="$(openssl rand -hex 32)"
 
 顶部「设置」可保存全局 Subconverter INI 直链、复制自动识别订阅链接和导出备份。全局直链留空时，优先使用各方案的 `rules`，未指定 `rules` 的方案使用默认的 [HappaConfig.ini](https://document.happanetwork.com/HappaConfig/HappaConfig.ini)。保存的设置立即生效，重启后保留。
 
-在「设置 → 备份与恢复」下载 `nodesub-data.json`。恢复时选择这个 JSON 文件，勾选覆盖确认，再点击「恢复配置」。订阅方案、来源声明、手动节点、排除记录和全局分流设置会立即恢复，并在重启后保留。备份可能包含节点和订阅凭据，请妥善保存。
+在「设置 → 备份与恢复」下载 `nodesub-data.json`。恢复时选择这个 JSON 文件，勾选覆盖确认，再点击「恢复配置」。订阅方案、来源声明、手动节点、排除记录和全局分流设置会立即恢复，并在重启后保留。备份可能包含节点和订阅凭据。管理员凭据保存在独立的 `<状态文件>.admin.json` 中，请妥善保存这两个文件。
 
 迁移到另一台服务器时，请在目标服务的启动配置中声明备份引用的本地文件路径和订阅令牌环境变量名，并在部署环境中提供对应文件和变量值。相对路径以启动配置文件所在目录为基准。
 
-Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.yaml` 和 `/etc/nodesub/nodesub.env`，将网页设置和恢复后的配置写入 `/var/lib/nodesub/settings.json`，默认监听 `127.0.0.1:18989`。手动运行时可通过 `-settings` 指定状态文件，默认使用 `<配置文件>.settings.json`。状态文件中保存的恢复配置优先于 `profiles.yaml`，手动管理方案时可为启动命令指定另一个状态文件。反向代理提供 HTTPS 时需转发原始 `Host` 并设置 `X-Forwarded-Proto: https`。
+Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.yaml` 和可选的 `/etc/nodesub/nodesub.env`，将网页设置和恢复后的配置写入 `/var/lib/nodesub/settings.json`，默认监听 `127.0.0.1:18989`。全新实例可用 `sudo journalctl -u nodesub.service -g 'Initial administrator token:'` 查看初始令牌。手动运行时可通过 `-settings` 指定状态文件，默认使用 `<配置文件>.settings.json`。状态文件中保存的恢复配置优先于 `profiles.yaml`，手动管理方案时可为启动命令指定另一个状态文件。反向代理提供 HTTPS 时需转发原始 `Host` 并设置 `X-Forwarded-Proto: https`。
 
 ### 从本机访问远程设置页
 
@@ -68,7 +69,7 @@ Linux 可使用 `deploy/nodesub.service`。单元读取 `/etc/nodesub/profiles.y
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18989:127.0.0.1:18989 user@server
 ```
 
-保持 SSH 会话连接，然后在本机浏览器打开 `http://127.0.0.1:18989/`（首次打开会自动跳转到 `/login`）。在登录页输入 `admin` 和服务器 `/etc/nodesub/nodesub.env` 中的 `NODESUB_ADMIN_TOKEN` 登录。
+保持 SSH 会话连接，在本机浏览器打开 `http://127.0.0.1:18989/`，使用服务器当前的管理员凭据登录。
 
 ### 公网 HTTPS 反向代理
 

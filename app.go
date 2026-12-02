@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -53,7 +54,8 @@ type app struct {
 	location     string
 	settingsPath string
 	settingsMu   sync.Mutex
-	adminToken   string
+	admin        atomic.Pointer[administrator]
+	adminMu      sync.Mutex
 	base         appState
 	client       *http.Client
 }
@@ -67,7 +69,7 @@ func loadApp(path string) (*app, error) {
 		return nil, err
 	}
 	result := &app{
-		location: path, settingsPath: path + ".settings.json", adminToken: os.Getenv("NODESUB_ADMIN_TOKEN"),
+		location: path, settingsPath: path + ".settings.json",
 		client: &http.Client{Timeout: 15 * time.Second},
 	}
 	data, _, err := result.read(context.Background(), "", path)

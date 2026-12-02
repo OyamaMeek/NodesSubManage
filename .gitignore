@@ -3,3 +3,4 @@
 /profiles.local.yaml
 *.yaml.settings.json
 *.yml.settings.json
+*.admin.json

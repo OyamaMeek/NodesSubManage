@@ -27,10 +27,7 @@ func TestAdminRestoresJSONConfiguration(t *testing.T) {
 	config := "sources:\n  main:\n    file: nodes.txt\nprofiles:\n  %s:\n    token_env: NODESUB_RESTORE_TOKEN\n    rules: routing.ini\n    sources: [{name: main}]\n"
 	newServer := func(path string) *httptest.Server {
 		t.Helper()
-		a, err := loadApp(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+		a := loadAdminTestApp(t, path)
 		server := httptest.NewServer(a.handler())
 		t.Cleanup(server.Close)
 		return server
@@ -201,10 +198,7 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 	path := writeFixture(t, dir, "profiles.yaml", config)
 	newServer := func(path string) *httptest.Server {
 		t.Helper()
-		app, err := loadApp(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+		app := loadAdminTestApp(t, path)
 		server := httptest.NewServer(app.handler())
 		t.Cleanup(server.Close)
 		return server
@@ -288,10 +282,7 @@ func TestAdminHomeListsNodesWithOneProfile(t *testing.T) {
 	dir := t.TempDir()
 	writeFixture(t, dir, "nodes.txt", "snell://sample@192.0.2.10:443?version=4#File%20Node\n")
 	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  demo:\n    sources:\n      - file: nodes.txt\n      - node: 'trojan://sample@192.0.2.11:443#Inline%%20Node'\n      - url: %s/unavailable\n      - url: %s/subscription\n", upstream.URL, upstream.URL))
-	a, err := loadApp(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := loadAdminTestApp(t, path)
 	server := httptest.NewServer(a.handler())
 	defer server.Close()
 	res, page := requestAdminTest(t, server, "GET", "/", "", nil, true)
@@ -339,10 +330,7 @@ func TestAdminHomeShowsNodeDetails(t *testing.T) {
 `)
 	writeFixture(t, dir, "nodes.conf", "[Proxy]\nSurge Node = snell, 192.0.2.11, 443, psk=surge-detail-password, version=4, test-url=https://example.com/ping\n")
 	path := writeFixture(t, dir, "profiles.yaml", "profiles:\n  demo:\n    sources:\n      - file: nodes.yaml\n      - file: nodes.conf\n")
-	a, err := loadApp(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := loadAdminTestApp(t, path)
 	server := httptest.NewServer(a.handler())
 	defer server.Close()
 
@@ -407,10 +395,7 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 	path := writeFixture(t, dir, "profiles.yaml", config)
 	newServer := func(path string) *httptest.Server {
 		t.Helper()
-		a, err := loadApp(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+		a := loadAdminTestApp(t, path)
 		server := httptest.NewServer(a.handler())
 		t.Cleanup(server.Close)
 		return server
@@ -529,10 +514,7 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	writeFixture(t, dir, "profiles.yaml.settings.json", `{"ini_url":""}`)
 	newServer := func(path string) *httptest.Server {
 		t.Helper()
-		app, err := loadApp(path)
-		if err != nil {
-			t.Fatal(err)
-		}
+		app := loadAdminTestApp(t, path)
 		server := httptest.NewServer(app.handler())
 		t.Cleanup(server.Close)
 		return server
@@ -622,10 +604,7 @@ func TestAdminImportsShadowrocketVMess(t *testing.T) {
 	dir := t.TempDir()
 	writeMinimalRouting(t, dir)
 	config := fmt.Sprintf("profiles:\n  home:\n    rules: routing.ini\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink)
-	app, err := loadApp(writeFixture(t, dir, "profiles.yaml", config))
-	if err != nil {
-		t.Fatal(err)
-	}
+	app := loadAdminTestApp(t, writeFixture(t, dir, "profiles.yaml", config))
 	server := httptest.NewServer(app.handler())
 	defer server.Close()
 
@@ -671,24 +650,8 @@ func TestAdminRootAndLoginSessionLogout(t *testing.T) {
 	config := fmt.Sprintf("profiles:\n  home:\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink)
 	path := writeFixture(t, dir, "profiles.yaml", config)
 
-	t.Setenv("NODESUB_ADMIN_TOKEN", "")
-	disabledApp, err := loadApp(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	disabledServer := httptest.NewServer(disabledApp.handler())
-	defer disabledServer.Close()
-	for _, path := range []string{"/", "/login", "/login/", "/Happadmin"} {
-		if res, _ := requestAdminTest(t, disabledServer, "GET", path, "", nil, false); res.StatusCode != http.StatusNotFound {
-			t.Fatalf("disabled admin route %s returned %d, want 404", path, res.StatusCode)
-		}
-	}
-
 	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
-	a, err := loadApp(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := loadAdminTestApp(t, path)
 	server := httptest.NewServer(a.handler())
 	defer server.Close()
 
@@ -796,7 +759,7 @@ func TestAdminRootAndLoginSessionLogout(t *testing.T) {
 	if res, _ = requestAdminTest(t, server, "GET", "/export", "", map[string]string{"Cookie": sessionCookie.Name + "=" + tampered}, false); res.StatusCode != 401 {
 		t.Fatalf("tampered session cookie returned %d, want 401", res.StatusCode)
 	}
-	expiredToken, err := a.issueAdminSession(time.Now().Add(-adminSessionTTL - time.Minute))
+	expiredToken, err := a.admin.Load().issueSession(time.Now().Add(-adminSessionTTL - time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -804,15 +767,12 @@ func TestAdminRootAndLoginSessionLogout(t *testing.T) {
 		t.Fatalf("expired session cookie returned %d, want 401", res.StatusCode)
 	}
 
-	t.Setenv("NODESUB_ADMIN_TOKEN", "rotated-admin-test-token-9876543210")
-	rotatedApp, err := loadApp(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rotatedServer := httptest.NewServer(rotatedApp.handler())
-	defer rotatedServer.Close()
-	if res, _ = requestAdminTest(t, rotatedServer, "GET", "/export", "", cookieHeader, false); res.StatusCode != 401 {
-		t.Fatalf("session survived admin token rotation: status %d", res.StatusCode)
+	t.Setenv("NODESUB_ADMIN_TOKEN", "")
+	restartedApp := loadAdminTestApp(t, path)
+	restartedServer := httptest.NewServer(restartedApp.handler())
+	defer restartedServer.Close()
+	if res, _ = requestAdminTest(t, restartedServer, "GET", "/export", "", cookieHeader, false); res.StatusCode != 200 {
+		t.Fatalf("session became invalid after restarting: status %d", res.StatusCode)
 	}
 
 	crossOriginLogout := map[string]string{"Cookie": sessionCookie.Name + "=" + sessionCookie.Value, "Origin": "https://foreign.example"}
@@ -837,6 +797,18 @@ func TestAdminRootAndLoginSessionLogout(t *testing.T) {
 	if res.StatusCode != 200 || !strings.Contains(loggedOutPage, "已退出登录") {
 		t.Fatalf("logged out login page missing notice, status %d", res.StatusCode)
 	}
+}
+
+func loadAdminTestApp(t *testing.T, path string) *app {
+	t.Helper()
+	a, err := loadApp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.initializeAdministrator(io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	return a
 }
 
 func requestAdminTest(t *testing.T, server *httptest.Server, method, path, form string, headers map[string]string, authenticated bool) (*http.Response, string) {

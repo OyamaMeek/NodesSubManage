@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -96,24 +97,29 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		_, err = out.Write(result.data)
 		return err
 	case "serve":
-		if app.adminToken != "" && len(app.adminToken) < 24 {
-			return errors.New("NODESUB_ADMIN_TOKEN must have at least 24 characters")
-		}
 		if err := state.validateTokens(); err != nil {
 			return err
 		}
-		return serve(ctx, *listen, app.handler())
+		return serve(ctx, *listen, app, out)
 	}
 	return nil
 }
 
-func serve(ctx context.Context, listen string, handler http.Handler) error {
+func serve(ctx context.Context, listen string, app *app, out io.Writer) error {
+	listener, err := net.Listen("tcp", listen)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	if err := app.initializeAdministrator(out); err != nil {
+		return err
+	}
 	server := &http.Server{
-		Addr: listen, Handler: handler, ReadHeaderTimeout: 5 * time.Second,
+		Handler: app.handler(), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: time.Minute, IdleTimeout: time.Minute,
 	}
 	stopped := make(chan error, 1)
-	go func() { stopped <- server.ListenAndServe() }()
+	go func() { stopped <- server.Serve(listener) }()
 	select {
 	case err := <-stopped:
 		return err

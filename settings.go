@@ -105,11 +105,15 @@ func (a *app) writeState(state appState) error {
 	if state.restored {
 		saved.Sources, saved.Profiles = state.config.Sources, state.config.Profiles
 	}
-	data, err := json.Marshal(saved)
+	return writeJSONFile(a.settingsPath, saved, false)
+}
+
+func writeJSONFile(path string, value any, createOnly bool) error {
+	data, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(filepath.Dir(a.settingsPath), ".nodesub-settings-*")
+	file, err := os.CreateTemp(filepath.Dir(path), ".nodesub-state-*")
 	if err != nil {
 		return err
 	}
@@ -125,5 +129,8 @@ func (a *app) writeState(state appState) error {
 	if err := file.Close(); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), a.settingsPath)
+	if createOnly {
+		return os.Link(file.Name(), path)
+	}
+	return os.Rename(file.Name(), path)
 }

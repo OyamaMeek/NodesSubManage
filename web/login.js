@@ -15,7 +15,7 @@ if (toggleButton && passwordInput) {
     passwordInput.type = showing ? "password" : "text";
     toggleButton.textContent = showing ? "显示" : "隐藏";
     toggleButton.setAttribute("aria-pressed", String(!showing));
-    toggleButton.setAttribute("aria-label", showing ? "显示管理员令牌" : "隐藏管理员令牌");
+    toggleButton.setAttribute("aria-label", showing ? "显示密码" : "隐藏密码");
     passwordInput.focus();
   });
 }
@@ -44,7 +44,7 @@ if (form && usernameInput && passwordInput && submitButton) {
     }
     if (passwordInput.value === "") {
       event.preventDefault();
-      setClientError("请输入管理员令牌。");
+      setClientError("请输入密码或初始令牌。");
       passwordInput.focus();
       return;
     }

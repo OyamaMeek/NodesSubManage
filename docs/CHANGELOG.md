@@ -362,3 +362,20 @@
 - **Git 提交**：`112684abfcaa7170a8ab65af4550fe75e5431ae3 ci: automate tested GitHub releases`
 
 ---
+
+## [2026-12-02 18:21] 首次启动管理员令牌与凭据设置
+
+- **需求/问题描述**：
+  > 首次启动时输出管理员令牌，之后可以在设置页修改账号和密码。
+
+- **实际实现的功能与改动**：
+  - 全新实例首次启动输出随机令牌。已有部署一次性导入 `NODESUB_ADMIN_TOKEN`，后续启动从独立的管理员状态文件读取凭据。
+  - 管理员可在设置页使用当前密码修改用户名和密码。保存加盐密码哈希并使旧会话失效。JSON 配置恢复沿用当前管理员凭据。
+  - Go 竞态测试、`go vet`、JavaScript 语法、Git 标签回归测试和 Linux amd64 构建通过。本地二进制验证首次输出、登录、改密、旧会话失效、JSON 恢复和重启，以及 Clash 和 Surge 订阅。
+
+- **涉及文件**：
+  - `admin_credentials.go`、`admin_credentials_test.go`、`admin.go`、`admin_test.go`、`app.go`、`main.go`、`settings.go`、`web/admin.html`、`web/login.html`、`web/login.js`、`deploy/nodesub.service`、`.gitignore`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---
