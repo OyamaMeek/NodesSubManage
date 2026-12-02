@@ -433,3 +433,20 @@
 - **Git 提交**：`97dd82a1c0c2d793420be86d8652be626c128b81 feat(cli): manage service lifecycle from terminal menu`
 
 ---
+
+## [2026-12-02 20:18] 管理员密码最短长度调整为 8 个字符
+
+- **需求/问题描述**：
+  > 新密码至少 8 个字符。
+
+- **实际实现的功能与改动**：
+  - 网页设置和终端密码重置使用 8 字符的最短长度，网页表单和错误提示同步更新。
+  - HTTP 和伪终端测试验证拒绝 7 个字符、接受 8 个字符并可重新登录。Go 竞态测试、`go vet`、JavaScript 语法检查、Git 标签测试和 Linux amd64、arm64 构建通过。
+
+- **涉及文件**：
+  - `admin_credentials.go`、`admin_credentials_test.go`、`manage_test.go`、`web/admin.html`
+  - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

@@ -92,8 +92,12 @@ func TestAdminChangesCredentialsFromSettings(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(page, `action="`+route+`"`) || strings.Contains(page, adminTestToken) {
 		t.Fatalf("settings did not expose a safe credential form: status %d", res.StatusCode)
 	}
+	if !strings.Contains(page, `minlength="8"`) || !strings.Contains(page, "新密码至少 8 个字符") {
+		t.Error("settings did not render the eight-character password minimum")
+	}
 	const nextUser = "新管理员"
-	const nextPassword = " long example password "
+	const nextPassword = " 秋山微风望月 "
+	const shortPassword = "四季平安万事如"
 	form := func(username, current, password, confirmation string) string {
 		return url.Values{"username": {username}, "current_password": {current}, "new_password": {password}, "confirm_password": {confirmation}}.Encode()
 	}
@@ -106,7 +110,7 @@ func TestAdminChangesCredentialsFromSettings(t *testing.T) {
 		{"cross-origin", form(nextUser, adminTestToken, "", ""), map[string]string{"Cookie": session["Cookie"], "Origin": "https://foreign.example"}, 403},
 		{"wrong current password", form(nextUser, "incorrect", "", ""), session, 403},
 		{"mismatched passwords", form(nextUser, adminTestToken, nextPassword, "different"), session, 400},
-		{"short password", form(nextUser, adminTestToken, "short", "short"), session, 400},
+		{"seven-character password", form(nextUser, adminTestToken, shortPassword, shortPassword), session, 400},
 		{"invalid username", form("new:admin", adminTestToken, "", ""), session, 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,7 +132,7 @@ func TestAdminChangesCredentialsFromSettings(t *testing.T) {
 	session = assertCredentialLogin(t, server, nextUser, adminTestToken, http.StatusSeeOther)
 	res, _ = requestAdminTest(t, server, "POST", route, form(nextUser, adminTestToken, nextPassword, nextPassword), session, false)
 	if res.StatusCode != http.StatusSeeOther {
-		t.Fatalf("password change returned %d", res.StatusCode)
+		t.Fatalf("eight-character password change returned %d, want %d", res.StatusCode, http.StatusSeeOther)
 	}
 	if res, _ := requestAdminTest(t, server, "GET", "/settings", "", session, false); res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("previous session survived password change: status %d", res.StatusCode)

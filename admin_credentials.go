@@ -23,7 +23,7 @@ const (
 	defaultAdminUsername  = "admin"
 	adminPasswordRounds   = 600_000
 	adminPasswordSaltSize = 16
-	adminPasswordRules    = "请输入至少 15 个字符、至多 512 字节的新密码。密码不能全为空白或包含控制字符。"
+	adminPasswordRules    = "请输入至少 8 个字符、至多 512 字节的新密码。密码不能全为空白或包含控制字符。"
 )
 
 type administrator struct {
@@ -115,7 +115,7 @@ func validAdminUsername(username string) bool {
 }
 
 func validAdminPassword(password string) bool {
-	return utf8.ValidString(password) && len(password) <= 512 && utf8.RuneCountInString(password) >= 15 &&
+	return utf8.ValidString(password) && len(password) <= 512 && utf8.RuneCountInString(password) >= 8 &&
 		strings.TrimSpace(password) != "" && !strings.ContainsFunc(password, unicode.IsControl)
 }
 

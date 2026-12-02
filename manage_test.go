@@ -75,7 +75,7 @@ func TestManagementResetFromTerminal(t *testing.T) {
 	session = assertCredentialLogin(t, server, username, adminTestToken, http.StatusSeeOther)
 	server.Close()
 
-	const password = " new local admin password "
+	const password = "nsm-8-ok"
 	credentialPath := settings + ".admin.json"
 	before, err := os.ReadFile(credentialPath)
 	if err != nil {
@@ -84,8 +84,8 @@ func TestManagementResetFromTerminal(t *testing.T) {
 	transcript := managementTerminal(t, settings, []terminalStep{
 		{"请选择", "7\r"},
 		{"请选择", "1\r"},
-		{"新密码", "too short\r"},
-		{"至少 15 个字符", ""},
+		{"新密码", "seven-7\r"},
+		{"至少 8 个字符", ""},
 		{"请选择", "1\r"},
 		{"新密码", password + "\r"},
 		{"确认新密码", "different password\r"},
