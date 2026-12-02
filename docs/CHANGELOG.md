@@ -397,3 +397,21 @@
 - **Git 提交**：`e0b9b02c029cadc310db47b1094e1212bef49b28 feat(admin): add terminal password reset menu`
 
 ---
+
+## [2026-12-02 19:00] 在 AK 部署 v0.0.3 管理菜单
+
+- **需求/问题描述**：
+  > 将支持 `nsm -manage` 和强制重置管理员密码的版本部署到 AK。
+
+- **实际实现的功能与改动**：
+  - 校验并安装 v0.0.3 Linux amd64 二进制，创建 `/usr/local/bin/nsm`，重启应用。上一版保存在 `/root/nodesub-deploy-v0.0.3.wTPalt/nodesub-previous`。
+  - 回环和公网 HTTPS 健康、既有管理员登录、Clash 与 Surge 订阅验证通过。配置、设置、服务单元和环境文件的校验值与部署前一致。
+  - 真实终端验证线上菜单和运行中保护。独立实例验证重置、隐藏输入、文件权限和所有权、新密码登录及旧会话失效。
+
+- **涉及文件**：
+  - AK 上的 `/usr/local/bin/nodesub`、`/usr/local/bin/nsm`
+  - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：部署版本 `e0b9b02c029cadc310db47b1094e1212bef49b28 feat(admin): add terminal password reset menu`
+
+---
