@@ -540,6 +540,6 @@
   - `subscription_test.go`、`admin_credentials_test.go`、`admin_test.go`、`app_test.go`、`manage_test.go`、`node_groups_test.go`、`.github/scripts/install-test.sh`
   - `README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`b885ca014cf30714eaf3114b8102b02ed947cdd6 feat(admin): require opt-in for built-in subscriptions`
 
 ---
