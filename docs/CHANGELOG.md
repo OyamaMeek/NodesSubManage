@@ -503,6 +503,6 @@
   - `manage.go`、`manage_test.go`、`go.mod`、`README.md`
   - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`3e07bea17ec57c313b4a94394ccb8ef5f31503b7 feat(cli): stop and restart service during password reset`
 
 ---
