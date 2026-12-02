@@ -559,6 +559,6 @@
   - HK-AK 上的 `/usr/local/bin/nodesub`
   - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`173205efb70aaacf7f522117494164c45d779a57 docs(deploy): record AK node grouping rollout`
 
 ---
