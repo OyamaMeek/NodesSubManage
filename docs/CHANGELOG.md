@@ -469,3 +469,21 @@
 - **Git 提交**：`5c649ebfe8a642a4e1c340fe429dc33b5746ae0a feat(deploy): add one-command Linux installer`
 
 ---
+
+## [2026-12-02 20:24] 在 AK 部署 8 字符密码规则
+
+- **需求/问题描述**：
+  > 将管理员密码最短长度调整部署到 AK。
+
+- **实际实现的功能与改动**：
+  - GitHub CI 验证通过，发行上传失败。从提交 `b3eefd793dfc13dcf1e1165ee3e55aa06ffa7077` 构建并安装 Linux amd64 二进制，核对构建、上传、安装文件和运行进程的 SHA-256。[GitHub Actions 结果](https://github.com/OyamaMeek/NodesSubManage/actions/runs/46879944060)
+  - AK 独立实例验证网页和终端均拒绝 7 个字符、接受 8 个字符并可重新登录。部署后服务恢复运行，回环和公网 HTTPS 健康检查、原管理员登录、设置页及 Clash、Surge 订阅通过。
+  - 配置、状态和凭据文件校验值一致。v0.0.4 二进制备份位于 `/root/nodesub-deploy-password.aAfc1q/nodesub-previous`。
+
+- **涉及文件**：
+  - AK 上的 `/usr/local/bin/nodesub`
+  - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---
