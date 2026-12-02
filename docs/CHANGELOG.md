@@ -324,6 +324,6 @@
 - **涉及文件**：
   - `backup.go`、`admin.go`、`admin_test.go`、`app.go`、`main.go`、`settings.go`、`web/admin.html`、`web/admin.css`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`dd5f692310e5f30dcd1196ea1c11f0edbdf3cb96 feat(admin): add JSON configuration backup and restore`
 
 ---
