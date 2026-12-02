@@ -543,3 +543,22 @@
 - **Git 提交**：`b885ca014cf30714eaf3114b8102b02ed947cdd6 feat(admin): require opt-in for built-in subscriptions`
 
 ---
+
+## [2026-12-03 01:32] 在 HK-AK 部署节点分组
+
+- **需求/问题描述**：
+  > 将节点分组和按组选取 Clash、Surge 配置下载部署到 AK。
+
+- **实际实现的功能与改动**：
+  - 以 `d85a006` 为基准，纳入 AK 已上线的 INI 底板源码构建 Linux amd64。源码快照通过全量 Go 测试与 `go vet`。INI 源码补丁 SHA-256 为 `e2c94d691476c339fe3a8b39ae40d786e7a40bb2b92a9b09d572af0e2f6b2a46`。
+  - 在 AK 的独立回环实例验证默认组、导入时创建分组、列表筛选、Clash 和 Surge 按组下载、完整订阅、重启持久化及 JSON 备份。
+  - 原子更新 `/usr/local/bin/nodesub` 并重启 `nodesub.service`。已安装和运行中的二进制 SHA-256 均为 `97e9a1a615c7f7c661aa76224114853d6e3729e01ab3ff72c48b4968d7f8c122`。旧版备份位于 `/root/nodesub-deploy-groups.ceIUhw/nodesub-previous`。
+  - 正式环境回环和公网 HTTPS 健康检查通过，分组入口匿名访问返回 `401`，原有两种订阅返回 `200` 并保留 INI 底板结构。部署前后配置、节点状态和管理员凭据的校验值一致。
+
+- **涉及文件**：
+  - HK-AK 上的 `/usr/local/bin/nodesub`
+  - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---
