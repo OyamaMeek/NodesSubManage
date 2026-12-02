@@ -521,6 +521,6 @@
   - `admin.go`、`app.go`、`backup.go`、`main.go`、`node_groups.go`、`node_groups_test.go`、`nodes.go`、`settings.go`
   - `web/admin.html`、`web/admin.css`、`web/admin.js`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`13293e6ac69aa903b545d0435dfef5096b72c9d0 feat(admin): group nodes and filter configuration downloads`
 
 ---
