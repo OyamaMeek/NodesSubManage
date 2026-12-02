@@ -203,6 +203,10 @@ func (a *app) subscription(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unable to generate subscription", http.StatusBadGateway)
 		return
 	}
+	if !state.config.Settings.SubscriptionEnabled {
+		http.NotFound(w, r)
+		return
+	}
 	managedURL := ""
 	if target == "surge" && queryToken != "" && validToken(p.token(), queryToken) {
 		managedURL = subscriptionURL(r, name, "surge", queryToken)

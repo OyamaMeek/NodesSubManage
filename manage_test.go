@@ -71,6 +71,7 @@ func TestManagementResetFromTerminal(t *testing.T) {
 		return server
 	}
 	server := newServer()
+	enableAdminTestSubscriptions(t, server)
 	session := assertCredentialLogin(t, server, "admin", adminTestToken, http.StatusSeeOther)
 	const username = "本机管理员"
 	form := url.Values{"username": {username}, "current_password": {adminTestToken}, "new_password": {""}, "confirm_password": {""}}.Encode()
@@ -177,6 +178,7 @@ func TestManagementResetRunningService(t *testing.T) {
 	service := newManagementTestService(t)
 	service.start(t)
 	oldSession := service.login(t, adminTestToken, http.StatusSeeOther)
+	service.request(t, http.MethodPost, "/settings/subscription", "enabled=1", oldSession, http.StatusSeeOther)
 	pid := service.pid(t)
 	const password = "new-management-password"
 	transcript := managementTerminal(t, "", []terminalStep{

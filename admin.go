@@ -58,6 +58,9 @@ type adminView struct {
 	RestoreError       string
 	CredentialUsername string
 	CredentialError    string
+
+	SubscriptionEnabled bool
+	SubscriptionError   string
 }
 
 type adminProfile struct {
@@ -113,6 +116,7 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /settings", a.requireAdmin(a.showAdminSettings))
 	mux.HandleFunc("POST /settings", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateSettings)).ServeHTTP))
+	mux.HandleFunc("POST /settings/subscription", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateSubscription)).ServeHTTP))
 	mux.HandleFunc("POST /settings/credentials", a.withAdminHeaders(protect.Handler(http.HandlerFunc(a.updateAdminCredentials)).ServeHTTP))
 	nodeImport := a.requireAdmin(protect.Handler(http.HandlerFunc(a.importNodes)).ServeHTTP)
 	mux.HandleFunc("GET /nodes/new", a.requireAdmin(a.showNodeImport))
@@ -439,8 +443,11 @@ func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int,
 			view.Error = "无法读取保存的设置。请检查服务日志。"
 		}
 		status = http.StatusInternalServerError
-	} else if view.Error == "" {
-		view.INIURL = state.config.Settings.INIURL
+	} else {
+		view.SubscriptionEnabled = state.config.Settings.SubscriptionEnabled
+		if view.Error == "" {
+			view.INIURL = state.config.Settings.INIURL
+		}
 	}
 	a.renderAdmin(w, r, state, status, view)
 }
@@ -465,6 +472,32 @@ func (a *app) updateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/settings?saved=1", http.StatusSeeOther)
+}
+
+func (a *app) updateSubscription(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if err := r.ParseForm(); err != nil || len(r.PostForm["enabled"]) != 1 {
+		http.Error(w, "invalid subscription settings form", http.StatusBadRequest)
+		return
+	}
+	value := r.PostForm.Get("enabled")
+	if value != "0" && value != "1" {
+		http.Error(w, "invalid subscription setting", http.StatusBadRequest)
+		return
+	}
+	enabled := value == "1"
+	if err := a.changeSettings("", func(saved *settings) bool {
+		if saved.SubscriptionEnabled == enabled {
+			return false
+		}
+		saved.SubscriptionEnabled = enabled
+		return true
+	}); err != nil {
+		slog.Error("save subscription settings", "error", err)
+		a.renderSettings(w, r, http.StatusInternalServerError, adminView{SubscriptionError: "未能保存内置订阅设置。请检查服务的状态目录权限。"})
+		return
+	}
+	http.Redirect(w, r, "/settings#subscriptions", http.StatusSeeOther)
 }
 
 func (a *app) showNodeImport(w http.ResponseWriter, r *http.Request) {
@@ -682,7 +715,7 @@ func (a *app) renderAdmin(w http.ResponseWriter, r *http.Request, state appState
 	view.DefaultINIURL = defaultINIURL
 	for _, name := range state.names() {
 		p := adminProfile{Name: name}
-		if view.Page == "settings" {
+		if view.SubscriptionEnabled {
 			p.Subscription = subscriptionURL(r, name, "", state.profiles[name].token())
 		}
 		view.Profiles = append(view.Profiles, p)

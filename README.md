@@ -18,7 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/OyamaMeek/NodesSubManage/main/insta
 sudo journalctl -u nodesub.service -g 'Initial administrator token:'
 ```
 
-登录后，在「新增节点」中添加节点，从「设置」复制订阅地址。需要公网 HTTPS 时，按[反向代理说明](#公网-https-反向代理)配置。
+登录后，在「新增节点」中添加节点。需要客户端自动更新时，在「设置 → 订阅链接」启用内置订阅并复制地址。需要公网 HTTPS 时，按[反向代理说明](#公网-https-反向代理)配置。
 
 ## 使用
 
@@ -61,7 +61,9 @@ export NODESUB_DEMO_TOKEN="$(openssl rand -hex 32)"
 ./nodesub serve -config examples/profiles.yaml -listen 127.0.0.1:18989
 ```
 
-健康检查为 `GET /healthz`。客户端可以使用同一个 `/sub/demo?token=<订阅令牌>` 地址。服务按照 User-Agent 为 Surge 返回 `.conf`，为 Clash、Mihomo 及未识别的客户端返回 YAML。也可以显式使用 `/sub/demo/clash` 或 `/sub/demo/surge`。两种地址均支持查询参数 `token` 和 `Authorization: Bearer <订阅令牌>`。通过 URL 令牌订阅的 Surge 配置会附上固定为 Surge 格式的更新地址。
+健康检查为 `GET /healthz`。内置订阅默认关闭，升级后缺少开关记录的实例也需要在「设置 → 订阅链接」点击「启用内置订阅」。关闭时，已发出的订阅地址返回 `404`，管理员仍可在首页下载配置。
+
+启用后，客户端可以使用同一个 `/sub/demo?token=<订阅令牌>` 地址。服务按照 User-Agent 为 Surge 返回 `.conf`，为 Clash、Mihomo 及未识别的客户端返回 YAML。也可以显式使用 `/sub/demo/clash` 或 `/sub/demo/surge`。订阅地址均支持查询参数 `token` 和 `Authorization: Bearer <订阅令牌>`。通过 URL 令牌订阅的 Surge 配置会附上固定为 Surge 格式的更新地址。
 
 全新实例首次启动时会输出一行 `Initial administrator token: …`。打开 `/`，进入 `/login` 后，用用户名 `admin` 和这枚令牌登录。重启时沿用已保存的凭据。已有部署升级时会一次性导入原 `NODESUB_ADMIN_TOKEN`，请用原令牌重新登录。
 
@@ -75,7 +77,7 @@ export NODESUB_DEMO_TOKEN="$(openssl rand -hex 32)"
 
 顶部「设置」可保存全局 Subconverter INI 直链、复制自动识别订阅链接和导出备份。全局直链留空时，优先使用各方案的 `rules`，未指定 `rules` 的方案使用默认的 [HappaConfig.ini](https://document.happanetwork.com/HappaConfig/HappaConfig.ini)。保存的设置立即生效，重启后保留。
 
-在「设置 → 备份与恢复」下载 `nodesub-data.json`。恢复时选择这个 JSON 文件，勾选覆盖确认，再点击「恢复配置」。订阅方案、来源声明、手动节点、节点分组、排除记录和全局分流设置会立即恢复，并在重启后保留。备份可能包含节点和订阅凭据。管理员凭据保存在独立的 `<状态文件>.admin.json` 中，请妥善保存这两个文件。
+在「设置 → 备份与恢复」下载 `nodesub-data.json`。恢复时选择这个 JSON 文件，勾选覆盖确认，再点击「恢复配置」。订阅方案、来源声明、手动节点、节点分组、排除记录、全局分流和内置订阅开关会立即恢复，并在重启后保留。备份可能包含节点和订阅凭据。管理员凭据保存在独立的 `<状态文件>.admin.json` 中，请妥善保存这两个文件。
 
 迁移到另一台服务器时，请在目标服务的启动配置中声明备份引用的本地文件路径和订阅令牌环境变量名，并在部署环境中提供对应文件和变量值。相对路径以启动配置文件所在目录为基准。
 

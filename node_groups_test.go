@@ -23,6 +23,7 @@ func TestAdminNodeGroups(t *testing.T) {
 		return server
 	}
 	server := start(path)
+	enableAdminTestSubscriptions(t, server)
 	get := func(endpoint string) string {
 		t.Helper()
 		res, body := requestAdminTest(t, server, "GET", endpoint, "", nil, true)

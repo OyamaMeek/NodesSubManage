@@ -385,24 +385,39 @@
             </div>
           </section>
 
-          <section class="spec-row" aria-labelledby="subscriptions-title">
+          <section class="spec-row" aria-labelledby="subscriptions-title" id="subscriptions">
             <div class="spec-meta">
               <h2 id="subscriptions-title">订阅链接</h2>
               <p class="spec-desc">客户端拉取时会自动识别 User-Agent 并输出对应的 Clash 或 Surge 配置。</p>
             </div>
-            <div class="spec-body">
-              <div class="subscription-list">
-                {{range .Profiles}}
-                <div class="subscription">
-                  <label for="link-{{.Name}}">{{if $multipleProfiles}}{{.Name}}{{else}}自动识别订阅链接{{end}}</label>
-                  <div class="link-row">
-                    <input class="subscription-link" id="link-{{.Name}}" type="text" value="{{.Subscription}}" readonly spellcheck="false">
-                    <button class="button" type="button" data-copy="link-{{.Name}}">复制链接</button>
-                  </div>
+            <div class="spec-body spec-form">
+              <form action="/settings/subscription" method="post" class="spec-form">
+                {{if .SubscriptionError}}<p class="notice error" role="alert">{{.SubscriptionError}}</p>{{end}}
+                <p class="hint" role="status">内置订阅{{if .SubscriptionEnabled}}已启用。{{else}}已关闭。{{end}}</p>
+                <div class="actions">
+                  {{if .SubscriptionEnabled}}
+                  <button class="button" type="submit" name="enabled" value="0">关闭内置订阅</button>
+                  {{else}}
+                  <button class="button primary" type="submit" name="enabled" value="1">启用内置订阅</button>
+                  {{end}}
                 </div>
-                {{end}}
+              </form>
+              {{if .SubscriptionEnabled}}
+              <div>
+                <div class="subscription-list">
+                  {{range .Profiles}}
+                  <div class="subscription">
+                    <label for="link-{{.Name}}">{{if $multipleProfiles}}{{.Name}}{{else}}自动识别订阅链接{{end}}</label>
+                    <div class="link-row">
+                      <input class="subscription-link" id="link-{{.Name}}" type="text" value="{{.Subscription}}" readonly spellcheck="false">
+                      <button class="button" type="button" data-copy="link-{{.Name}}">复制链接</button>
+                    </div>
+                  </div>
+                  {{end}}
+                </div>
+                <p class="copy-status" role="status" id="copy-status"></p>
               </div>
-              <p class="copy-status" role="status" id="copy-status"></p>
+              {{end}}
             </div>
           </section>
 

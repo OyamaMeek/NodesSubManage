@@ -35,6 +35,8 @@ func TestAdminRestoresJSONConfiguration(t *testing.T) {
 	original := newServer(writeFixture(t, dir, "original.yaml", fmt.Sprintf(config, "restored")))
 	destinationPath := writeFixture(t, dir, "destination.yaml", fmt.Sprintf(config, "current"))
 	destination := newServer(destinationPath)
+	enableAdminTestSubscriptions(t, original)
+	enableAdminTestSubscriptions(t, destination)
 	const manualLink = "trojan://fixture-secret@192.0.2.11:443#Manual%20Node"
 	if res, _ := requestAdminTest(t, original, "POST", "/nodes", url.Values{"links": {manualLink}}.Encode(), nil, true); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("adding a node before export returned %d", res.StatusCode)
@@ -150,6 +152,7 @@ func uploadAdminBackup(t *testing.T, server *httptest.Server, backup, confirm, o
 func TestAutomaticSubscriptionMatchesClient(t *testing.T) {
 	dir := t.TempDir()
 	writeMinimalRouting(t, dir)
+	writeFixture(t, dir, "profiles.yaml.settings.json", enabledSubscriptionTestState)
 	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    rules: routing.ini\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink))
 	app, err := loadApp(path)
 	if err != nil {
@@ -208,6 +211,7 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(page, `value="" placeholder="https://document.happanetwork.com/HappaConfig/HappaConfig.ini"`) {
 		t.Fatalf("settings page did not show the HappaConfig default, status %d", res.StatusCode)
 	}
+	enableAdminTestSubscriptions(t, server)
 	for _, route := range []string{"/settings", "/export", "/download/home/clash", "/download/home/surge"} {
 		res, _ := requestAdminTest(t, server, "GET", route, "", map[string]string{"Authorization": "Bearer " + testToken}, false)
 		if res.StatusCode != 401 {
@@ -401,6 +405,7 @@ func TestAdminDeletesNodesOnlyFromSelectedProfile(t *testing.T) {
 		return server
 	}
 	server := newServer(path)
+	enableAdminTestSubscriptions(t, server)
 	const manualLink = "trojan://manual-secret@192.0.2.11:443#Manual%20Node"
 	add := url.Values{"profile": {"home"}, "links": {manualLink}}
 	if res, _ := requestAdminTest(t, server, "POST", "/nodes", add.Encode(), nil, true); res.StatusCode != http.StatusSeeOther {
@@ -520,6 +525,7 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 		return server
 	}
 	server := newServer(path)
+	enableAdminTestSubscriptions(t, server)
 	login, _ := requestAdminTest(t, server, "POST", "/login", url.Values{"username": {"admin"}, "password": {adminTestToken}}.Encode(), nil, false)
 	if login.StatusCode != http.StatusSeeOther || len(login.Cookies()) != 1 {
 		t.Fatalf("login returned %d with %d cookies", login.StatusCode, len(login.Cookies()))
@@ -607,6 +613,7 @@ func TestAdminImportsShadowrocketVMess(t *testing.T) {
 	app := loadAdminTestApp(t, writeFixture(t, dir, "profiles.yaml", config))
 	server := httptest.NewServer(app.handler())
 	defer server.Close()
+	enableAdminTestSubscriptions(t, server)
 
 	const uuid = "12345678-1234-4234-8234-123456789abc"
 	shadowrocket := "vmess://" + base64.RawURLEncoding.EncodeToString([]byte("auto:"+uuid+"@192.0.2.42:80"))

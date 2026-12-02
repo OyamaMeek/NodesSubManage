@@ -86,6 +86,7 @@ func TestAdminChangesCredentialsFromSettings(t *testing.T) {
 		return server
 	}
 	server := newServer()
+	enableAdminTestSubscriptions(t, server)
 	session := assertCredentialLogin(t, server, "admin", adminTestToken, http.StatusSeeOther)
 	res, page := requestAdminTest(t, server, "GET", "/settings", "", session, false)
 	const route = "/settings/credentials"

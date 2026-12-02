@@ -59,6 +59,7 @@ const testToken = "test-only-profile-token-0123456789"
 func TestSubscriptionRequiresProfileToken(t *testing.T) {
 	dir := t.TempDir()
 	writeMinimalRouting(t, dir)
+	writeFixture(t, dir, "profiles.yaml.settings.json", enabledSubscriptionTestState)
 	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    rules: routing.ini\n    token: '%s'\n    sources:\n      - node: '%s'\n", testToken, realityLink))
 	app, err := loadApp(path)
 	if err != nil {
@@ -133,6 +134,7 @@ func TestSubconverterPreferenceSections(t *testing.T) {
 
 func TestMixedClientRulesRetainOrderAndReportSkippedEntries(t *testing.T) {
 	dir := t.TempDir()
+	writeFixture(t, dir, "profiles.yaml.settings.json", enabledSubscriptionTestState)
 	writeFixture(t, dir, "rules.ini", "[custom]\nruleset=REJECT,[]URL-REGEX,^https://example.org/ad\nruleset=DIRECT,[]DOMAIN,example.org\nruleset=Proxy,[]FINAL\n")
 	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    token: '%s'\n    rules: rules.ini\n    sources:\n      - node: '%s'\n", testToken, realityLink))
 	app, err := loadApp(path)

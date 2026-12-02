@@ -524,3 +524,22 @@
 - **Git 提交**：`13293e6ac69aa903b545d0435dfef5096b72c9d0 feat(admin): group nodes and filter configuration downloads`
 
 ---
+
+## [2026-12-03 00:32] 内置订阅默认关闭
+
+- **需求/问题描述**：
+  > 将内置订阅设为默认关闭，由管理员在设置中启用。
+
+- **实际实现的功能与改动**：
+  - 设置页可启用和关闭内置订阅。关闭时隐藏订阅链接，自动识别和指定格式的订阅请求均返回 404。管理员可继续下载配置。
+  - 开关随状态文件和 JSON 备份保存。已有状态和备份缺少开关时按关闭处理。
+  - 全量 Go 竞态测试、Go 静态检查、JavaScript 语法检查、发布标签测试及 Linux amd64、arm64 构建通过。仅包含本次改动的源码通过全量 Go 测试，并使用本地二进制验证了网页登录、配置下载、启用、重启和关闭。安装脚本在 macOS 上验证语法。
+
+- **涉及文件**：
+  - `admin.go`、`app.go`、`settings.go`、`web/admin.html`
+  - `subscription_test.go`、`admin_credentials_test.go`、`admin_test.go`、`app_test.go`、`manage_test.go`、`node_groups_test.go`、`.github/scripts/install-test.sh`
+  - `README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

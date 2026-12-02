@@ -44,4 +44,5 @@ systemctl is-active --quiet nodesub.service
 systemctl is-enabled --quiet nodesub.service
 [[ $(curl -fsS --user "admin:$password" "$base/") == *InstallerTestNode* ]]
 token=$(awk -F= '$1 == "NODESUB_DEFAULT_TOKEN" {print $2}' /etc/nodesub/nodesub.env)
-[[ $(curl -fsS --header "Authorization: Bearer $token" "$base/sub/default/clash") == *InstallerTestNode* ]]
+[[ $token =~ ^[[:xdigit:]]{64}$ ]]
+[[ $(curl -fsS --user "admin:$password" "$base/download/default/clash") == *InstallerTestNode* ]]

@@ -18,6 +18,8 @@ type settings struct {
 	ImportedNodes map[string][]string          `json:"imported_nodes,omitempty" yaml:"-"`
 	DeletedNodes  map[string]map[string]string `json:"deleted_nodes,omitempty" yaml:"deleted_nodes,omitempty"`
 	NodeGroups    map[string]nodeGroups        `json:"node_groups,omitempty" yaml:"-"`
+
+	SubscriptionEnabled bool `json:"subscription_enabled,omitempty" yaml:"-"`
 }
 
 type appState struct {
