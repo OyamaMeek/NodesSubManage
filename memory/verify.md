@@ -1,5 +1,13 @@
 # 完成标准
 
+## GitHub CI 与自动发布
+
+- 用本地 Git 提交和标签覆盖首次分配、数值递增、同提交重跑、旧提交跳过及 `v0.0.999` 封顶。
+- 检查 GitHub Actions 工作流、Go 竞态测试、`go vet` 和 JavaScript 语法，并构建 Linux amd64 与 arm64，校验打包文件。
+- 推送后检查实际 Actions 运行、`v0.0.1` 标签指向和 Releases 附件。
+
+## 订阅管理工具
+
 - `go test -race -count=1 ./...`、`go vet ./...` 和 Linux amd64 构建成功。
 - 端到端验证多来源合并、REALITY、Snell、分流顺序和访问控制。
 - 使用 Mihomo 1.19.34 和 Surge Mac 6.12 的配置检查命令验证示例和 ACL4SSR 导出。

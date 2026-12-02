@@ -1,5 +1,12 @@
 # Go 订阅管理工具
 
+## GitHub CI 与自动发布
+
+1. 为面向 `main` 的 PR 和推送到 `main` 的非文档变更运行 Go 竞态测试、`go vet`、JavaScript 语法检查和构建。
+2. `main` 检查通过后串行发布 Linux amd64、arm64 和 SHA-256 校验文件。Git 标签从 `v0.0.1` 递增到 `v0.0.999`。重跑复用同一提交的版本，较早提交已有更新版本时跳过。补丁版本耗尽时停止，升版须经用户同意。
+
+## 订阅管理工具设计
+
 1. 定义订阅来源和节点表示，导入分享链接、Base64 列表、Clash YAML 和 Surge `[Proxy]`。
 2. 实现 Subconverter `[custom]` INI 的分流、规则列表和策略组，保留规则顺序。
 3. 从同一配置输出 Mihomo YAML 和 Surge Profile，校验字段和策略引用。

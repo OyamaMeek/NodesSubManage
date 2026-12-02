@@ -30,6 +30,12 @@ profiles:
 
 来源条目也可以直接写在 `profiles.<name>.sources` 下，每条指定 `url`、`file`、`node` 之一。可附加 `name` 供 `!!GROUP=` 匹配。相对路径以配置文件所在目录为基准。订阅来源支持分享链接、Base64 节点列表、Clash YAML 的 `proxies` 和 Surge 的 `[Proxy]`。
 
+## 下载与版本
+
+从 [GitHub Releases](https://github.com/OyamaMeek/NodesSubManage/releases) 下载适用于 Linux amd64 或 arm64 的 `nodesub` 二进制和同一版本的 `SHA256SUMS`。下载后可用 `sha256sum --ignore-missing -c SHA256SUMS` 校验，再用 `chmod +x` 添加执行权限。
+
+面向 `main` 的 PR 运行测试、静态检查和构建。推送到 `main` 的非文档变更通过同样的检查后自动发布。版本从 `0.0.1` 逐次递增，到 `0.0.999` 停止。变更主版本号、次版本号或发布范围须经项目所有者同意。
+
 ## 订阅服务
 
 ```sh

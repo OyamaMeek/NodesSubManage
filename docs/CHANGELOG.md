@@ -344,3 +344,20 @@
 - **Git 提交**：`ad0b162405508348ddb6d5ff6e03f1564a823e92 docs: record JSON backup deployment to HK-AK`
 
 ---
+
+## [2026-12-02 15:59] GitHub CI 与自动发布
+
+- **需求/问题描述**：
+  > 配置 CI 和 GitHub Releases 自动发布。版本范围固定为 0.0.1 至 0.0.999，升版前需取得同意。
+
+- **实际实现的功能与改动**：
+  - 面向 `main` 的 PR 验证 Go 和 JavaScript。推送到 `main` 的非文档变更通过检查后，自动发布 Linux amd64、arm64 和 SHA-256 校验文件。
+  - 从 `v0.0.1` 开始递增补丁版本，`v0.0.999` 发布后停止分配。重跑保留原提交的版本号。
+  - 本地 Git 标签回归测试、Go 竞态测试、`go vet`、JavaScript 语法、示例命令及 Linux 双架构构建和校验通过。
+
+- **涉及文件**：
+  - `.github/workflows/ci.yml`、`.github/scripts/release-tag.sh`、`.github/scripts/release-tag-test.sh`、`README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交。
+
+---
