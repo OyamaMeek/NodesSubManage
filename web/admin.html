@@ -143,7 +143,7 @@
           </div>
 
           {{if .Nodes}}
-          <div class="table-scroll">{{template "node-table" .Nodes}}</div>
+          <div class="table-scroll">{{template "node-table" .}}</div>
           {{if .Groups}}
           <dialog id="node-group-dialog" class="node-dialog" aria-labelledby="node-group-title">
             <form action="/nodes/group" method="post">
@@ -253,7 +253,7 @@
           </a>
           <div class="page-head-copy">
             <h1>新增节点</h1>
-            <p class="page-lead">{{if .NodeImport.Preview}}核对解析后的名称、协议与服务器地址，确认无误后保存。{{else}}按行粘贴分享链接，解析预览后再写入订阅。{{end}}</p>
+            <p class="page-lead">{{if .NodeImport.Preview}}可修改节点名称。核对协议与服务器地址后保存。{{else}}按行粘贴分享链接，解析预览后再写入订阅。{{end}}</p>
           </div>
         </header>
 
@@ -268,32 +268,22 @@
             </div>
             <p class="hint inline-hint">将 {{len .NodeImport.Preview}} 个节点加入 {{if $multipleProfiles}}<strong>{{.Profile}}</strong>{{else}}订阅{{end}}。</p>
           </div>
-          <div class="table-scroll preview-table">{{template "node-table" .NodeImport.Preview}}</div>
-          <form action="/nodes" method="post" class="import-form">
+          <form action="/nodes" method="post" autocomplete="off">
             {{if $multipleProfiles}}<input type="hidden" name="profile" value="{{.Profile}}">{{end}}
             <textarea name="links" hidden>{{.NodeImport.Links}}</textarea>
-            <div class="field">
-              <label for="import-group">节点分组</label>
-              <select id="import-group" name="group">
-                <option value="default"{{if eq .NodeImport.GroupID "default"}} selected{{end}}>default</option>
-                {{range .Groups}}<option value="{{.ID}}"{{if eq .ID $.NodeImport.GroupID}} selected{{end}}>{{.Name}}</option>{{end}}
-              </select>
-            </div>
-            <div class="field">
-              <label for="import-new-group">新建分组（可选）</label>
-              <input id="import-new-group" name="new_group" value="{{.NodeImport.NewGroup}}" maxlength="64" aria-describedby="import-group-help">
-              <p id="import-group-help" class="hint">填写名称后，本次新增的节点将加入新分组。</p>
-            </div>
-            <div class="actions">
-              <button class="button primary" type="submit">保存节点</button>
-              <button class="button" type="submit" formaction="/nodes/preview" name="edit" value="1">返回修改</button>
-              <a class="button ghost" href="/{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">取消</a>
+            <div class="table-scroll preview-table">{{template "node-table" .}}</div>
+            <div class="import-form">
+              {{template "import-group" .}}
+              {{template "import-new-group" .NodeImport.NewGroup}}
+              <div class="actions">
+                <button class="button primary" type="submit">保存节点</button>
+                <button class="button" type="submit" formaction="/nodes/preview" name="edit" value="1">返回修改</button>
+                <a class="button ghost" href="/{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">取消</a>
+              </div>
             </div>
           </form>
           {{else}}
           <form class="import-form" action="/nodes/preview" method="post" autocomplete="off">
-            {{if .NodeImport.GroupID}}<input type="hidden" name="group" value="{{.NodeImport.GroupID}}">{{end}}
-            {{if .NodeImport.NewGroup}}<input type="hidden" name="new_group" value="{{.NodeImport.NewGroup}}">{{end}}
             {{if $multipleProfiles}}
             <div class="field">
               <label for="node-profile">订阅方案</label>
@@ -311,6 +301,11 @@
               <textarea id="node-links" name="links" rows="8" required spellcheck="false" placeholder="每行粘贴一条分享链接，例如 vless://、vmess://、trojan://、snell:// 等" aria-describedby="node-links-help">{{.NodeImport.Links}}</textarea>
               <p class="hint" id="node-links-help">每行粘贴一条分享链接，解析后确认保存。</p>
             </div>
+            {{template "import-group" .}}
+            {{if .NodeImport.NewGroup}}{{template "import-new-group" .NodeImport.NewGroup}}{{end}}
+            {{if $multipleProfiles}}
+            {{range .Profiles}}<template data-import-group-profile="{{.Name}}">{{range .Groups}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</template>{{end}}
+            {{end}}
             <div class="actions">
               <button class="button primary" type="submit">解析节点</button>
               <a class="button ghost" href="/{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">取消</a>
@@ -450,17 +445,43 @@
 </body>
 </html>
 
+{{define "import-group"}}
+<div class="field">
+  <label for="import-group">节点分组</label>
+  <select id="import-group" name="group">
+    <option value="default"{{if eq .NodeImport.GroupID "default"}} selected{{end}}>default</option>
+    {{range .Groups}}<option value="{{.ID}}"{{if eq .ID $.NodeImport.GroupID}} selected{{end}}>{{.Name}}</option>{{end}}
+  </select>
+</div>
+{{end}}
+
+{{define "import-new-group"}}
+<div class="field">
+  <label for="import-new-group">新建分组（可选）</label>
+  <input id="import-new-group" name="new_group" value="{{.}}" maxlength="64" aria-describedby="import-group-help">
+  <p id="import-group-help" class="hint">填写名称后，本次新增的节点将加入新分组。</p>
+</div>
+{{end}}
+
 {{define "node-table"}}
-{{$canDelete := (index . 0).DeleteToken}}
+{{$preview := eq .Page "import"}}
+{{$rows := .Nodes}}
+{{if $preview}}{{$rows = .NodeImport.Preview}}{{end}}
 <table class="node-table">
-  <thead><tr><th scope="col">节点名称</th><th scope="col">协议</th><th scope="col">地址</th>{{if $canDelete}}<th scope="col">分组</th><th class="node-actions-cell" scope="col">操作</th>{{end}}</tr></thead>
+  <thead><tr><th scope="col">节点名称</th><th scope="col">协议</th><th scope="col">地址</th>{{if not $preview}}<th scope="col">分组</th><th class="node-actions-cell" scope="col">操作</th>{{end}}</tr></thead>
   <tbody>
-    {{range .}}
+    {{range $rows}}
     <tr{{if .DetailsURL}} class="node-details-row"{{end}}>
-      <th scope="row">{{if .DetailsURL}}<button class="node-details-trigger" type="button" aria-haspopup="dialog" aria-controls="node-details-dialog" data-node-details-url="{{.DetailsURL}}">{{.Name}}</button>{{else}}{{.Name}}{{end}}</th>
+      <th scope="row">
+        {{- if $preview -}}
+        <input type="text" name="node_name" value="{{.Name}}" aria-label="节点名称（{{.Address}}）" placeholder="留空保留原名">
+        {{- else -}}
+        <button class="node-details-trigger" type="button" aria-haspopup="dialog" aria-controls="node-details-dialog" data-node-details-url="{{.DetailsURL}}">{{.Name}}</button>
+        {{- end -}}
+      </th>
       <td><span class="protocol" data-protocol="{{.Protocol}}">{{.Protocol}}</span></td>
       <td class="node-address"><code>{{.Address}}</code></td>
-      {{if $canDelete}}
+      {{if not $preview}}
       <td class="node-group-cell">{{.GroupName}}</td>
       <td class="node-actions-cell">
         {{if .CanGroup}}<button class="button compact" type="button" aria-label="移动 {{.Name}} 到分组" aria-haspopup="dialog" aria-controls="node-group-dialog" data-group-token="{{.DeleteToken}}" data-current-group="{{.GroupID}}" data-node-name="{{.Name}}">移动</button>{{end}}

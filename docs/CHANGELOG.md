@@ -562,3 +562,10 @@
 - **Git 提交**：`173205efb70aaacf7f522117494164c45d779a57 docs(deploy): record AK node grouping rollout`
 
 ---
+
+## [2026-12-03 16:33] 新增节点预览改名
+
+- 在新增节点预览中逐行修改名称，留空保留原名。保存后的节点列表和订阅配置使用新名称。
+- 支持在解析前选择节点分组。Clash 和 Surge 配置下载分别命名为 `index.yaml` 和 `index.conf`。
+
+---

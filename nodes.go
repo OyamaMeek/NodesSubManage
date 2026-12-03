@@ -315,6 +315,38 @@ func parseLink(link string) (node, error) {
 	return node{values: v}, validateEndpoint(v)
 }
 
+func renameNodeLink(link, name string) (string, error) {
+	head, _, _ := strings.Cut(link, "#")
+	scheme, raw, _ := strings.Cut(head, "://")
+	if !strings.EqualFold(scheme, "vmess") {
+		fragment := url.URL{Fragment: name}
+		return head + "#" + fragment.EscapedFragment(), nil
+	}
+	encoded, query, hasQuery := strings.Cut(raw, "?")
+	if hasQuery {
+		options, err := url.ParseQuery(query)
+		if err != nil {
+			return "", err
+		}
+		options.Set("remarks", name)
+		return scheme + "://" + encoded + "?" + options.Encode(), nil
+	}
+	data, err := decodeBase64(encoded)
+	if err != nil {
+		return "", err
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(data, &body); err != nil {
+		return "", err
+	}
+	body["ps"], _ = json.Marshal(name)
+	data, err = json.Marshal(body)
+	if err != nil {
+		return "", err
+	}
+	return scheme + "://" + base64.StdEncoding.EncodeToString(data), nil
+}
+
 func parseVMess(raw string) (node, error) {
 	head, fragment, _ := strings.Cut(raw, "#")
 	encoded, query, hasQuery := strings.Cut(head, "?")

@@ -71,6 +71,15 @@ func TestAdminNodeGroups(t *testing.T) {
 	if !found || group == "" || !strings.Contains(page, `value="&amp; 常用"`) {
 		t.Fatal("group management page is missing the escaped name or group ID")
 	}
+	groupOption := `<option value="` + group + `">&amp; 常用</option>`
+	for _, profile := range []string{"home", "work"} {
+		page = get("/nodes/new?profile=" + profile)
+		_, selector, found := strings.Cut(page, `<select id="import-group" name="group">`)
+		selector, _, _ = strings.Cut(selector, `</select>`)
+		if !found || strings.Contains(selector, groupOption) != (profile == "home") {
+			t.Fatalf("import form for %s did not show its own group options", profile)
+		}
+	}
 	groupList := home + "&group=" + url.QueryEscape(group)
 	if page = get(groupList); !strings.Contains(page, "没有符合筛选条件的节点") || !strings.Contains(page, "/download/home/clash") {
 		t.Fatal("empty group filter is missing its empty state or subscription download")
@@ -192,8 +201,12 @@ func TestAdminImportsIntoDefaultExistingAndNewGroups(t *testing.T) {
 		}
 		return body
 	}
+	res, page := requestAdminTest(t, server, "GET", "/nodes/new", "", nil, true)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, `<option value="default" selected>default</option>`) {
+		t.Fatal("initial import form did not select default")
+	}
 	form := url.Values{"links": {"trojan://fixture@192.0.2.11:443#Regular"}}
-	page := post("/nodes/preview", form, http.StatusOK)
+	page = post("/nodes/preview", form, http.StatusOK)
 	if !strings.Contains(page, `<option value="default" selected>default</option>`) || !strings.Contains(page, `name="new_group"`) {
 		t.Fatal("import preview did not offer default and new groups")
 	}
@@ -217,6 +230,21 @@ func TestAdminImportsIntoDefaultExistingAndNewGroups(t *testing.T) {
 	post("/nodes", form, http.StatusConflict)
 	form.Del("new_group")
 	form.Set("group", group)
+	selected := `<option value="` + group + `" selected>专用</option>`
+	if page := post("/nodes/preview", form, http.StatusOK); !strings.Contains(page, selected) {
+		t.Fatal("preview did not retain the selected group")
+	}
+	form.Set("edit", "1")
+	if page := post("/nodes/preview", form, http.StatusOK); !strings.Contains(page, selected) || !strings.Contains(page, `id="node-links"`) {
+		t.Fatal("returning to the import form did not retain the selected group")
+	}
+	form.Del("edit")
+	link := form.Get("links")
+	form.Set("links", link+"\ninvalid")
+	if page := post("/nodes/preview", form, http.StatusBadRequest); !strings.Contains(page, selected) || !strings.Contains(page, "第 2 行") {
+		t.Fatal("parse error did not retain the selected group")
+	}
+	form.Set("links", link)
 	post("/nodes", form, http.StatusSeeOther)
 	for _, target := range []string{"clash", "surge"} {
 		res, body := requestAdminTest(t, server, "GET", "/download/demo/"+target+"?group="+group, "", nil, true)

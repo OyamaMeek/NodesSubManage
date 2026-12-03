@@ -181,6 +181,25 @@ if (deleteDialog) {
   });
 }
 
+const importProfile = document.querySelector("#node-profile");
+if (importProfile) {
+  const groupSelect = document.querySelector("#import-group");
+  const defaultGroup = groupSelect.options[0];
+  const profileGroups = new Map();
+  for (const template of document.querySelectorAll("template[data-import-group-profile]")) {
+    profileGroups.set(template.dataset.importGroupProfile, template.content);
+  }
+
+  importProfile.addEventListener("change", () => {
+    groupSelect.replaceChildren(defaultGroup);
+    const groups = profileGroups.get(importProfile.value);
+    if (groups) {
+      groupSelect.append(groups.cloneNode(true));
+    }
+    groupSelect.value = defaultGroup.value;
+  });
+}
+
 const linksInput = document.querySelector("#node-links");
 const linksCount = document.querySelector("#links-count");
 if (linksInput && linksCount) {

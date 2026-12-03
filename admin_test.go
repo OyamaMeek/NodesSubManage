@@ -241,8 +241,8 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 		t.Fatalf("missing saved URL or subscription in settings page, status %d", res.StatusCode)
 	}
 	for _, tc := range []struct{ path, file, want string }{
-		{"/download/home/clash", "home-clash.yaml", "DOMAIN,fixed.example,DIRECT"},
-		{"/download/work/surge", "work-surge.conf", "DOMAIN,fixed.example,DIRECT\nFINAL,Proxy"},
+		{"/download/home/clash", "index.yaml", "DOMAIN,fixed.example,DIRECT"},
+		{"/download/work/surge", "index.conf", "DOMAIN,fixed.example,DIRECT\nFINAL,Proxy"},
 	} {
 		res, body := requestAdminTest(t, server, "GET", tc.path, "", nil, true)
 		checkAttachment(t, res, tc.file)

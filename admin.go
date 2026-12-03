@@ -20,6 +20,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -66,6 +68,7 @@ type adminView struct {
 type adminProfile struct {
 	Name         string
 	Subscription string
+	Groups       []adminNodeGroup
 }
 
 type nodeImportView struct {
@@ -532,9 +535,10 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, state, http.StatusBadRequest, view)
 		return
 	}
-	view.Groups = state.config.Settings.NodeGroups[view.Profile].ordered()
 	preview := r.URL.Path == "/nodes/preview"
-	if preview && r.PostForm.Get("edit") == "1" {
+	edit := preview && r.PostForm.Get("edit") == "1"
+	names := r.PostForm["node_name"]
+	if edit && len(names) == 0 {
 		a.renderAdmin(w, r, state, http.StatusOK, view)
 		return
 	}
@@ -545,14 +549,32 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	form.Links, form.Preview = strings.Join(links, "\n"), nodes
+	if len(names) > 0 {
+		if err := applyNodeImportNames(links, nodes, names); err != nil {
+			view.Error = err.Error()
+			a.renderAdmin(w, r, state, http.StatusBadRequest, view)
+			return
+		}
+	}
 	if preview {
+		if edit {
+			form.Links, form.Preview = strings.Join(links, "\n"), nil
+		}
 		a.renderAdmin(w, r, state, http.StatusOK, view)
 		return
 	}
 	var groupProblem error
 	if err := a.changeSettings(view.Profile, func(saved *settings) bool {
 		existing := saved.ImportedNodes[view.Profile]
-		added := slices.DeleteFunc(links, func(link string) bool { return slices.Contains(existing, link) })
+		seen := make(map[string]bool, len(existing)+len(links))
+		for _, link := range existing {
+			seen[link] = true
+		}
+		added := slices.DeleteFunc(links, func(link string) bool {
+			alreadyAdded := seen[link]
+			seen[link] = true
+			return alreadyAdded
+		})
 		if len(added) == 0 {
 			return false
 		}
@@ -705,6 +727,35 @@ func parseNodeImport(input string) ([]string, []adminNode, error) {
 	return links, nodes, nil
 }
 
+func applyNodeImportNames(links []string, nodes []adminNode, names []string) error {
+	if len(names) != len(nodes) {
+		return errors.New("节点名称数量与解析结果不一致，请重新确认预览")
+	}
+	var nameError error
+	for i, value := range names {
+		name := strings.TrimSpace(value)
+		if name == "" || value == nodes[i].Name || name == nodes[i].Name {
+			continue
+		}
+		nodes[i].Name = name
+		if !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
+			if nameError == nil {
+				nameError = fmt.Errorf("第 %d 个节点的名称包含无效字符", i+1)
+			}
+			continue
+		}
+		link, err := renameNodeLink(links[i], name)
+		if err != nil {
+			if nameError == nil {
+				nameError = fmt.Errorf("无法修改第 %d 个节点的名称，请检查分享链接", i+1)
+			}
+			continue
+		}
+		links[i] = link
+	}
+	return nameError
+}
+
 func adminNodeFrom(n node) adminNode {
 	return adminNode{
 		Name: n.name(), Protocol: n.kind(), Address: net.JoinHostPort(stringValue(n.values["server"]), stringValue(n.values["port"])),
@@ -713,10 +764,22 @@ func adminNodeFrom(n node) adminNode {
 
 func (a *app) renderAdmin(w http.ResponseWriter, r *http.Request, state appState, status int, view adminView) {
 	view.DefaultINIURL = defaultINIURL
-	for _, name := range state.names() {
+	names := state.names()
+	if view.Page == "import" {
+		if view.Profile == "" && len(names) == 1 {
+			view.Profile = names[0]
+		}
+		view.Groups = state.config.Settings.NodeGroups[view.Profile].ordered()
+		view.NodeImport.GroupID = firstNonempty(view.NodeImport.GroupID, defaultNodeGroup)
+	}
+	canSwitchImportProfile := view.Page == "import" && len(names) > 1 && len(view.NodeImport.Preview) == 0
+	for _, name := range names {
 		p := adminProfile{Name: name}
 		if view.SubscriptionEnabled {
 			p.Subscription = subscriptionURL(r, name, "", state.profiles[name].token())
+		}
+		if canSwitchImportProfile {
+			p.Groups = state.config.Settings.NodeGroups[name].ordered()
 		}
 		view.Profiles = append(view.Profiles, p)
 	}
@@ -765,5 +828,5 @@ func (a *app) downloadConfig(w http.ResponseWriter, r *http.Request) {
 	if target == "surge" {
 		extension = ".conf"
 	}
-	a.writeConfiguration(w, r, state, name, target, name+"-"+target+extension, "", includedGroups)
+	a.writeConfiguration(w, r, state, name, target, "index"+extension, "", includedGroups)
 }
