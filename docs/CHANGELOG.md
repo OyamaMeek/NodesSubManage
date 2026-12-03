@@ -611,11 +611,11 @@
 - **实际实现的功能与改动**：
   - 设置页显示版本和更新结果。更新服务校验发布包，替换程序并验证服务健康，失败时恢复旧版。
   - Clash 和 Surge 导出支持 Subconverter INI 底板及 `[template]` 变量。
-  - Go 管理接口和导出测试、脚本语法检查及 Linux 双架构构建通过。CI 包含真实发布包升级和回滚测试。
+  - Go 竞态测试、脚本语法检查及 Linux 双架构构建通过。GitHub Actions 验证了真实发布包升级、启动失败后回滚和原有数据完整性。
 
 - **涉及文件**：
   - 管理页、安装脚本、发布工作流、`routing.go` 和 `export.go`。
 
-- **Git 提交**：待提交。
+- **Git 提交**：`9efb0aac4b317de4a8663180d9f871268dd3fdd6 feat: add panel updates and INI rule bases`
 
 ---
