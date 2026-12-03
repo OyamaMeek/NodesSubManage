@@ -82,7 +82,7 @@
                 <span class="chevron" aria-hidden="true"></span>
               </summary>
               {{if .Groups}}
-              <form class="export-options export-groups" method="get" action="/download/{{.Profile}}/index.yaml">
+              <form class="export-options export-groups" method="get" action="/download/{{.Profile}}/index.html">
                 <input type="hidden" name="filter_groups" value="1">
                 <fieldset>
                   <legend>包含分组</legend>
@@ -96,7 +96,7 @@
               </form>
               {{else}}
               <div class="export-options">
-                <a href="/download/{{.Profile}}/index.yaml"><span>Clash 配置</span><code>.yaml</code></a>
+                <a href="/download/{{.Profile}}/index.html"><span>Clash 配置</span><code>.html</code></a>
                 <a href="/download/{{.Profile}}/surge.conf"><span>Surge 配置</span><code>.conf</code></a>
               </div>
               {{end}}

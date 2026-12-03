@@ -843,7 +843,7 @@ func (a *app) renderAdmin(w http.ResponseWriter, r *http.Request, state appState
 func (a *app) downloadConfig(w http.ResponseWriter, r *http.Request) {
 	name, target := r.PathValue("profile"), r.PathValue("target")
 	switch target {
-	case "index.yaml":
+	case "index.html", "index.yaml":
 		target = "clash"
 	case "surge.conf":
 		target = "surge"
@@ -877,7 +877,7 @@ func (a *app) downloadConfig(w http.ResponseWriter, r *http.Request) {
 			includedGroups[id] = true
 		}
 	}
-	filename := "index.yaml"
+	filename := "index.html"
 	if target == "surge" {
 		filename = time.Now().In(time.FixedZone("Asia/Taipei", 8*60*60)).Format("060102") + ".conf"
 	}

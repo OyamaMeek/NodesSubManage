@@ -81,10 +81,10 @@ func TestAdminNodeGroups(t *testing.T) {
 		}
 	}
 	groupList := home + "&group=" + url.QueryEscape(group)
-	if page = get(groupList); !strings.Contains(page, "没有符合筛选条件的节点") || !strings.Contains(page, `action="/download/home/index.yaml"`) || !strings.Contains(page, `formaction="/download/home/surge.conf"`) {
+	if page = get(groupList); !strings.Contains(page, "没有符合筛选条件的节点") || !strings.Contains(page, `action="/download/home/index.html"`) || !strings.Contains(page, `formaction="/download/home/surge.conf"`) {
 		t.Fatal("empty group filter is missing its empty state or subscription download")
 	}
-	if res, _ := requestAdminTest(t, server, "GET", "/download/home/index.yaml?group="+group, "", nil, true); res.StatusCode != http.StatusConflict {
+	if res, _ := requestAdminTest(t, server, "GET", "/download/home/index.html?group="+group, "", nil, true); res.StatusCode != http.StatusConflict {
 		t.Fatalf("empty group download returned %d", res.StatusCode)
 	}
 	tokenFor := func(page, name string) string {

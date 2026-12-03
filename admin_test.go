@@ -241,7 +241,8 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 		t.Fatalf("missing saved URL or subscription in settings page, status %d", res.StatusCode)
 	}
 	for _, tc := range []struct{ path, file, want string }{
-		{"/download/home/clash", "index.yaml", "DOMAIN,fixed.example,DIRECT"},
+		{"/download/home/clash", "index.html", "DOMAIN,fixed.example,DIRECT"},
+		{"/download/home/index.yaml", "index.html", "DOMAIN,fixed.example,DIRECT"},
 		{"/download/work/surge", time.Now().UTC().Add(8*time.Hour).Format("060102") + ".conf", "DOMAIN,fixed.example,DIRECT\nFINAL,Proxy"},
 	} {
 		res, body := requestAdminTest(t, server, "GET", tc.path, "", nil, true)
@@ -299,7 +300,7 @@ func TestAdminDownloadUsesINIRuleBaseAndTemplate(t *testing.T) {
 		t.Fatalf("saving settings returned %d", res.StatusCode)
 	}
 	res, page := requestAdminTest(t, server, "GET", "/", "", nil, true)
-	if res.StatusCode != 200 || !strings.Contains(page, `href="/download/demo/index.yaml"`) || !strings.Contains(page, `href="/download/demo/surge.conf"`) {
+	if res.StatusCode != 200 || !strings.Contains(page, `href="/download/demo/index.html"`) || !strings.Contains(page, `href="/download/demo/surge.conf"`) {
 		t.Fatal("export menu did not link to configuration filenames")
 	}
 	res, surgeBody := requestAdminTest(t, server, "GET", "/download/demo/surge.conf", "", nil, true)
@@ -309,8 +310,8 @@ func TestAdminDownloadUsesINIRuleBaseAndTemplate(t *testing.T) {
 			t.Errorf("downloaded surge config missing %q:\n%s", want, surgeBody)
 		}
 	}
-	res, clashBody := requestAdminTest(t, server, "GET", "/download/demo/index.yaml", "", nil, true)
-	checkAttachment(t, res, "index.yaml")
+	res, clashBody := requestAdminTest(t, server, "GET", "/download/demo/index.html", "", nil, true)
+	checkAttachment(t, res, "index.html")
 	if res.Header.Get("Content-Type") != "application/yaml; charset=utf-8" {
 		t.Fatalf("Clash download returned media type %q", res.Header.Get("Content-Type"))
 	}
@@ -620,7 +621,7 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	}
 	for _, profile := range []string{"home", "work"} {
 		res, page := requestAdminTest(t, server, "GET", "/?profile="+profile, "", cookie, false)
-		if res.StatusCode != http.StatusOK || strings.Contains(page, "Imported One") != (profile == "home") || !strings.Contains(page, "/download/"+profile+"/index.yaml") {
+		if res.StatusCode != http.StatusOK || strings.Contains(page, "Imported One") != (profile == "home") || !strings.Contains(page, "/download/"+profile+"/index.html") {
 			t.Fatalf("home for %s returned %d with the wrong nodes or export links", profile, res.StatusCode)
 		}
 	}
@@ -788,7 +789,7 @@ func TestAdminRootAndLoginSessionLogout(t *testing.T) {
 	}
 	for _, link := range []string{
 		`action="/logout"`, `href="/settings"`, `href="/nodes/new"`,
-		`href="/download/home/index.yaml"`, `href="/download/home/surge.conf"`,
+		`href="/download/home/index.html"`, `href="/download/home/surge.conf"`,
 		`href="/assets/admin.css"`, `src="/assets/admin.js"`,
 	} {
 		if !strings.Contains(adminPage, link) {

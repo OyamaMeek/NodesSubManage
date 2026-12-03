@@ -659,3 +659,20 @@
 - **Git 提交**：`6e56f4d2764064bfa159a4e4d387ac819f5fa7bb fix: correct client exports and decorate node names`
 
 ---
+
+
+## [2026-12-03 21:46] Clash 配置使用 index.html 文件名
+
+- **需求/问题描述**：
+  > Clash 配置下载的目标文件名是 `index.html`。
+
+- **实际实现的功能与改动**：
+  - 管理页链接和附件名使用 `index.html`。Clash 配置正文和响应媒体类型使用 YAML，旧下载链接可继续使用。
+  - 回归测试复现旧链接名称并通过修复后检查。全量 Go 测试、`go vet`、Linux amd64 构建通过。Chromium 实际保存 `index.html` 和 `261203.conf`，Mihomo 直接通过 `index.html` 的配置检查。
+
+- **涉及文件**：
+  - `admin.go`、`web/admin.html`、`admin_test.go`、`node_groups_test.go`、`README.md`。
+
+- **Git 提交**：待提交
+
+---
