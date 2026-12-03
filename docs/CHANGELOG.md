@@ -583,6 +583,6 @@
 - **涉及文件**：
   - `admin.go`、`app.go`、`backup.go`、`node_edit.go`、`node_edit_test.go`、`nodes.go`、`settings.go`、`web/admin.*`
 
-- **Git 提交**：待提交
+- **Git 提交**：`a236fde207a627e7080a00915469a43b008edb8a feat: edit node details and fold numbered nodes`
 
 ---
