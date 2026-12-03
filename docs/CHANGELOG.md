@@ -629,11 +629,11 @@
 - **实际实现的功能与改动**：
   - 接受插件值里的原始分号和百分号编码，转换为 WebSocket 传输并保留 TLS SNI、Host 和带查询参数的请求路径。
   - 管理 HTTP 回归测试覆盖批量预览、保存、重新加载以及 Clash 和 Surge 导出。Mihomo 配置校验通过。
-  - 全量 Go 测试、新增回归用例的竞态测试、`go vet ./...`、本机及 Linux amd64 构建通过。
+  - 全量 Go 测试及竞态测试、`go vet ./...`、本机及 Linux amd64 构建通过。
 
 - **涉及文件**：
   - `nodes.go`、`node_import_test.go`、`memory/`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`ec82583faa8353f7f87e9b98e2be711f1e9d371e fix: import Trojan WebSocket share links`
 
 ---
