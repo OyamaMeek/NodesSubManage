@@ -242,7 +242,7 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 	}
 	for _, tc := range []struct{ path, file, want string }{
 		{"/download/home/clash", "index.yaml", "DOMAIN,fixed.example,DIRECT"},
-		{"/download/work/surge", "index.conf", "DOMAIN,fixed.example,DIRECT\nFINAL,Proxy"},
+		{"/download/work/surge", time.Now().UTC().Add(8*time.Hour).Format("060102") + ".conf", "DOMAIN,fixed.example,DIRECT\nFINAL,Proxy"},
 	} {
 		res, body := requestAdminTest(t, server, "GET", tc.path, "", nil, true)
 		checkAttachment(t, res, tc.file)
@@ -298,15 +298,22 @@ func TestAdminDownloadUsesINIRuleBaseAndTemplate(t *testing.T) {
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("saving settings returned %d", res.StatusCode)
 	}
-	res, surgeBody := requestAdminTest(t, server, "GET", "/download/demo/surge", "", nil, true)
-	checkAttachment(t, res, "index.conf")
-	for _, want := range []string{"dns-server = 1.1.1.1", "JP = select, JP-Edge", "RULE-SET," + upstream.URL + "/China.list,DIRECT", "FINAL,Final,dns-failed", "[Host]\nexample.test = 192.0.2.1"} {
+	res, page := requestAdminTest(t, server, "GET", "/", "", nil, true)
+	if res.StatusCode != 200 || !strings.Contains(page, `href="/download/demo/index.yaml"`) || !strings.Contains(page, `href="/download/demo/surge.conf"`) {
+		t.Fatal("export menu did not link to configuration filenames")
+	}
+	res, surgeBody := requestAdminTest(t, server, "GET", "/download/demo/surge.conf", "", nil, true)
+	checkAttachment(t, res, time.Now().UTC().Add(8*time.Hour).Format("060102")+".conf")
+	for _, want := range []string{"dns-server = 1.1.1.1", "JP = select, 🇯🇵 JP-Edge", "RULE-SET," + upstream.URL + "/China.list,DIRECT", "FINAL,Final,dns-failed", "[Host]\nexample.test = 192.0.2.1"} {
 		if !strings.Contains(surgeBody, want) {
 			t.Errorf("downloaded surge config missing %q:\n%s", want, surgeBody)
 		}
 	}
-	res, clashBody := requestAdminTest(t, server, "GET", "/download/demo/clash", "", nil, true)
+	res, clashBody := requestAdminTest(t, server, "GET", "/download/demo/index.yaml", "", nil, true)
 	checkAttachment(t, res, "index.yaml")
+	if res.Header.Get("Content-Type") != "application/yaml; charset=utf-8" {
+		t.Fatalf("Clash download returned media type %q", res.Header.Get("Content-Type"))
+	}
 	for _, want := range []string{"rule-providers:", upstream.URL + "/China.list", "RULE-SET,China,DIRECT", "MATCH,Final"} {
 		if !strings.Contains(clashBody, want) {
 			t.Errorf("downloaded clash config missing %q:\n%s", want, clashBody)
@@ -613,7 +620,7 @@ func TestAdminImportsNodesIntoSelectedProfile(t *testing.T) {
 	}
 	for _, profile := range []string{"home", "work"} {
 		res, page := requestAdminTest(t, server, "GET", "/?profile="+profile, "", cookie, false)
-		if res.StatusCode != http.StatusOK || strings.Contains(page, "Imported One") != (profile == "home") || !strings.Contains(page, "/download/"+profile+"/clash") {
+		if res.StatusCode != http.StatusOK || strings.Contains(page, "Imported One") != (profile == "home") || !strings.Contains(page, "/download/"+profile+"/index.yaml") {
 			t.Fatalf("home for %s returned %d with the wrong nodes or export links", profile, res.StatusCode)
 		}
 	}
@@ -781,7 +788,7 @@ func TestAdminRootAndLoginSessionLogout(t *testing.T) {
 	}
 	for _, link := range []string{
 		`action="/logout"`, `href="/settings"`, `href="/nodes/new"`,
-		`href="/download/home/clash"`, `href="/download/home/surge"`,
+		`href="/download/home/index.yaml"`, `href="/download/home/surge.conf"`,
 		`href="/assets/admin.css"`, `src="/assets/admin.js"`,
 	} {
 		if !strings.Contains(adminPage, link) {

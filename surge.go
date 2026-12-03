@@ -73,7 +73,11 @@ func surgeProxy(n node) (string, error) {
 		if !ok {
 			return "", unsupportedNode
 		}
-		options["client-fingerprint"] = converted
+		// Surge Mac 6.12 的 REALITY 默认使用 Chrome，显式指纹从 6.13 起可用。
+		_, reality := pending["reality-opts"]
+		if kind != "vless" || !reality || converted != "chromium-155" {
+			options["client-fingerprint"] = converted
+		}
 	}
 	tls := stringValue(take("tls")) == "true"
 	if reality, _ := take("reality-opts").(map[string]any); len(reality) > 0 {
@@ -170,6 +174,32 @@ func surgeProxy(n node) (string, error) {
 		parts = append(parts, key+"="+value)
 	}
 	return strings.Join(parts, ", "), nil
+}
+
+func rewriteSurgeProxyChain(proxy string, groupNames map[string]bool, nodeNames map[string]string) (string, error) {
+	if !strings.Contains(strings.ToLower(proxy), "underlying-proxy") {
+		return proxy, nil
+	}
+	fields, err := splitFields(proxy, false)
+	if err != nil {
+		return "", err
+	}
+	for i, field := range fields[3:] {
+		key, value, ok := strings.Cut(field, "=")
+		if !ok || !strings.EqualFold(strings.TrimSpace(key), "underlying-proxy") {
+			continue
+		}
+		dialer := unquoteSurge(strings.TrimSpace(value))
+		if name := nodeNames[dialer]; name != "" && name != dialer && !groupNames[dialer] && !builtinPolicy(dialer) {
+			value, err := quoteSurge(name)
+			if err != nil {
+				return "", err
+			}
+			fields[i+3] = "underlying-proxy=" + value
+			return strings.Join(fields, ", "), nil
+		}
+	}
+	return proxy, nil
 }
 
 func surgeTransport(pending map[string]any, options map[string]string, kind string) error {

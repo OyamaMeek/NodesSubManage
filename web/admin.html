@@ -82,7 +82,7 @@
                 <span class="chevron" aria-hidden="true"></span>
               </summary>
               {{if .Groups}}
-              <form class="export-options export-groups" method="get" action="/download/{{.Profile}}/clash">
+              <form class="export-options export-groups" method="get" action="/download/{{.Profile}}/index.yaml">
                 <input type="hidden" name="filter_groups" value="1">
                 <fieldset>
                   <legend>包含分组</legend>
@@ -91,13 +91,13 @@
                 </fieldset>
                 <div class="actions">
                   <button class="button compact" type="submit">下载 Clash</button>
-                  <button class="button compact" type="submit" formaction="/download/{{.Profile}}/surge">下载 Surge</button>
+                  <button class="button compact" type="submit" formaction="/download/{{.Profile}}/surge.conf">下载 Surge</button>
                 </div>
               </form>
               {{else}}
               <div class="export-options">
-                <a href="/download/{{.Profile}}/clash"><span>Clash 配置</span><code>.yaml</code></a>
-                <a href="/download/{{.Profile}}/surge"><span>Surge 配置</span><code>.conf</code></a>
+                <a href="/download/{{.Profile}}/index.yaml"><span>Clash 配置</span><code>.yaml</code></a>
+                <a href="/download/{{.Profile}}/surge.conf"><span>Surge 配置</span><code>.conf</code></a>
               </div>
               {{end}}
             </details>

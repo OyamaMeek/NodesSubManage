@@ -9,11 +9,87 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 const realityLink = "vless://2cae91b3-f85c-433b-88ee-a002b9ed6d61@192.0.2.10:443?security=reality&type=tcp&flow=xtls-rprx-vision&sni=example.com&fp=chrome&pbk=dwrjY6KiAMPxKdlF7T4AWFXXBtsxeHCXtBQYeCOdZV4&sid=0123456789abcdef#HK%20Reality"
+
+func TestSurgeVLESSRealityUsesNativeChromeDefault(t *testing.T) {
+	dir := t.TempDir()
+	writeMinimalRouting(t, dir)
+	link := strings.Replace(realityLink, "&flow=xtls-rprx-vision", "&encryption=none", 1)
+	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    rules: routing.ini\n    sources:\n      - node: '%s'\n", link))
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{"convert", "-config", path, "-target", "surge"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, required := range []string{"vless, 192.0.2.10, 443", "reality-public-key=", "reality-short-id=0123456789abcdef", "sni=example.com", "username=2cae91b3-f85c-433b-88ee-a002b9ed6d61"} {
+		if !strings.Contains(out.String(), required) {
+			t.Errorf("Surge VLESS missing %q", required)
+		}
+	}
+	for _, unsupported := range []string{"client-fingerprint=", "tls=true", "flow=", "encryption=none"} {
+		if strings.Contains(out.String(), unsupported) {
+			t.Errorf("Surge VLESS includes %q", unsupported)
+		}
+	}
+}
+
+func TestExportNodeFlagsKeepPolicyReferences(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, dir, "nodes.yaml", `proxies:
+  - {name: JP-Edge, type: ss, server: 192.0.2.1, port: 443, cipher: aes-128-gcm, password: fixture}
+  - {name: 🇯🇵 JP-Edge, type: ss, server: 192.0.2.2, port: 443, cipher: aes-128-gcm, password: fixture}
+  - {name: UK-Relay, type: ss, server: 192.0.2.3, port: 443, cipher: aes-128-gcm, password: fixture, dialer-proxy: JP-Edge}
+  - {name: US-West, type: ss, server: 192.0.2.4, port: 443, cipher: aes-128-gcm, password: fixture}
+  - {name: MY01, type: ss, server: 192.0.2.5, port: 443, cipher: aes-128-gcm, password: fixture}
+  - {name: ShangHai-aTrust, type: ss, server: 192.0.2.6, port: 443, cipher: aes-128-gcm, password: fixture}
+  - {name: Mystery, type: ss, server: 192.0.2.7, port: 443, cipher: aes-128-gcm, password: fixture}
+`)
+	writeFixture(t, dir, "routing.ini", "[custom]\ncustom_proxy_group=Japan`select`^JP-\ncustom_proxy_group=Proxy`select`[]UK-Relay`[]Japan\nruleset=JP-Edge,[]DOMAIN,fixture.example\nruleset=Proxy,[]FINAL\nenable_rule_generator=true\n")
+	path := writeFixture(t, dir, "profiles.yaml", "profiles:\n  home:\n    rules: routing.ini\n    sources:\n      - file: nodes.yaml\n")
+	for _, target := range []string{"surge", "clash"} {
+		t.Run(target, func(t *testing.T) {
+			var out bytes.Buffer
+			if err := run(t.Context(), []string{"convert", "-config", path, "-target", target}, &out); err != nil {
+				t.Fatal(err)
+			}
+			names := []string{"🇯🇵 JP-Edge (2)", "🇯🇵 JP-Edge", "🇬🇧 UK-Relay", "🇺🇸 US-West", "🇲🇾 MY01", "🇨🇳 ShangHai-aTrust", "Mystery"}
+			const rule = "DOMAIN,fixture.example,🇯🇵 JP-Edge (2)"
+			if target == "clash" {
+				var config clashConfig
+				if err := yaml.Unmarshal(out.Bytes(), &config); err != nil {
+					t.Fatal(err)
+				}
+				var proxyNames []string
+				for _, proxy := range config.Proxies {
+					proxyNames = append(proxyNames, stringValue(proxy["name"]))
+				}
+				if !slices.Equal(proxyNames, names) || config.Proxies[2]["dialer-proxy"] != names[0] || !slices.Contains(config.Rules, rule) {
+					t.Fatalf("Clash proxies or rule reference were incorrect:\n%s", &out)
+				}
+				if !slices.Equal(stringList(config.ProxyGroups[0]["proxies"]), []string{names[0]}) || !slices.Equal(stringList(config.ProxyGroups[1]["proxies"]), []string{names[2], "Japan"}) {
+					t.Fatalf("Clash policy group references were incorrect:\n%s", &out)
+				}
+				return
+			}
+			for i, name := range names {
+				if !strings.Contains(out.String(), fmt.Sprintf("\n%s = ss, 192.0.2.%d,", name, i+1)) {
+					t.Errorf("Surge export missing proxy %s", name)
+				}
+			}
+			for _, entry := range []string{"Japan = select, 🇯🇵 JP-Edge (2)\n", "Proxy = select, 🇬🇧 UK-Relay, Japan\n", "underlying-proxy=🇯🇵 JP-Edge (2)\n", rule + "\n"} {
+				if !strings.Contains(out.String(), entry) {
+					t.Errorf("Surge export missing policy reference %q:\n%s", entry, &out)
+				}
+			}
+		})
+	}
+}
 
 func TestConvertConfiguredSources(t *testing.T) {
 	dir := t.TempDir()
@@ -38,7 +114,7 @@ func TestConvertConfiguredSources(t *testing.T) {
 		want   []string
 	}{
 		{"clash", []string{"type: vless", "short-id: 0123456789abcdef", "type: snell", "version: 4", "type: ss", "IP-CIDR,192.0.2.0/24,DIRECT,no-resolve", "DOMAIN-SUFFIX,example.org,HK", "DOMAIN,static.example.net,HK", "MATCH,Main"}},
-		{"surge", []string{"[Proxy]", "HK Reality = vless, 192.0.2.10, 443", "reality-short-id=0123456789abcdef", "HK Snell = snell, 192.0.2.11, 443", "psk=sample", "reuse=true", "version=4", "HK = select, HK Reality\nMain = select, HK, US SS", "IP-CIDR,192.0.2.0/24,DIRECT,no-resolve\nDOMAIN-SUFFIX,example.org,HK\nDOMAIN,static.example.net,HK\nFINAL,Main"}},
+		{"surge", []string{"[Proxy]", "🇭🇰 HK Reality = vless, 192.0.2.10, 443", "reality-short-id=0123456789abcdef", "🇭🇰 HK Snell = snell, 192.0.2.11, 443", "psk=sample", "reuse=true", "version=4", "HK = select, 🇭🇰 HK Reality\nMain = select, HK, 🇺🇸 US SS", "IP-CIDR,192.0.2.0/24,DIRECT,no-resolve\nDOMAIN-SUFFIX,example.org,HK\nDOMAIN,static.example.net,HK\nFINAL,Main"}},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
 			var out bytes.Buffer
@@ -273,7 +349,7 @@ func TestSurgeRuleBaseAndTemplateRenderBothFormats(t *testing.T) {
 		"wifi-assist = false",
 		"dns-server = 1.1.1.1, 1.0.0.1",
 		"JP-Tokyo-1 = ss, 192.0.2.12, 443",
-		"JP = select, JP-Tokyo-1",
+		"JP = select, 🇯🇵 JP-Tokyo-1",
 		"AND,((PROTOCOL,UDP), (DEST-PORT,443)),REJECT-NO-DROP",
 		"RULE-SET," + upstream.URL + "/lists/reject-no-drop.conf,REJECT-NO-DROP,extended-matching",
 		"DOMAIN-SET," + upstream.URL + "/lists/Global_Domain.list,Global",

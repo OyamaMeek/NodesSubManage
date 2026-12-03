@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"path"
 	"slices"
@@ -58,7 +59,7 @@ func (r routing) render(ctx context.Context, target string, input []node, skippe
 	}
 	var nodes []node
 	var surgeLines []string
-	nodeNames := map[string]bool{}
+	originalNodeNames := map[string]bool{}
 	excluded := map[string]bool{}
 	for name := range deletedNames {
 		excluded[name] = true
@@ -76,7 +77,7 @@ func (r routing) render(ctx context.Context, target string, input []node, skippe
 		}
 		if errors.Is(err, unsupportedNode) {
 			skipped++
-			excluded[n.name()] = true
+			excluded[cleanNodeName(n.name())] = true
 			continue
 		}
 		if err != nil {
@@ -84,53 +85,79 @@ func (r routing) render(ctx context.Context, target string, input []node, skippe
 		}
 		name := cleanNodeName(n.name())
 		baseName := name
-		for i := 2; groupNames[name] || nodeNames[name] || builtinPolicy(name); i++ {
+		for i := 2; groupNames[name] || originalNodeNames[name] || builtinPolicy(name); i++ {
 			name = fmt.Sprintf("%s (%d)", baseName, i)
 		}
+		n.values = maps.Clone(n.values)
 		n.values["name"] = name
-		nodeNames[name] = true
+		originalNodeNames[name] = true
 		nodes = append(nodes, n)
 		if target == "surge" {
-			surgeLines = append(surgeLines, name+" = "+proxy)
+			surgeLines = append(surgeLines, proxy)
 		}
 	}
 	if len(nodes) == 0 {
 		return conversion{}, fmt.Errorf("no nodes can be exported to %s (%d skipped)", target, skipped)
 	}
-	groups, err := resolveGroups(ctx, r.groups, nodes, groupNames, nodeNames, excluded)
+	nodeNames := make(map[string]string, len(nodes))
+	usedNames := make(map[string]bool, len(nodes))
+	for _, n := range nodes {
+		original := n.name()
+		baseName := addNodeFlag(original)
+		name := baseName
+		for i := 2; groupNames[name] || usedNames[name] || (name != original && originalNodeNames[name]); i++ {
+			name = fmt.Sprintf("%s (%d)", baseName, i)
+		}
+		nodeNames[original], nodeNames[name] = name, name
+		usedNames[name] = true
+	}
+	groups, err := resolveGroups(ctx, r.groups, nodes, groupNames, excluded, nodeNames)
 	if err != nil {
 		return conversion{}, err
 	}
+	for i, n := range nodes {
+		name := nodeNames[n.name()]
+		n.values["name"] = name
+		if target == "surge" {
+			proxy, err := rewriteSurgeProxyChain(surgeLines[i], groupNames, nodeNames)
+			if err != nil {
+				return conversion{}, err
+			}
+			surgeLines[i] = name + " = " + proxy
+		} else if dialer := stringValue(n.values["dialer-proxy"]); !groupNames[dialer] && !builtinPolicy(dialer) && nodeNames[dialer] != "" {
+			n.values["dialer-proxy"] = nodeNames[dialer]
+		}
+	}
 	if target == "surge" {
 		if r.surgeBase != "" {
-			data, skippedRules, err := renderSurgeWithBase(r, surgeLines, groups, groupNames, nodeNames, deletedNames)
+			data, skippedRules, err := renderSurgeWithBase(r, surgeLines, groups, groupNames, deletedNames, nodeNames)
 			if err != nil {
 				return conversion{}, err
 			}
 			return conversion{data: data, skippedNodes: skipped, skippedRules: skippedRules}, nil
 		}
-		rules, skippedRules, err := renderRules(r.rules, groups[0].name, target, groupNames, nodeNames, deletedNames, true)
+		rules, skippedRules, err := renderRules(r.rules, groups[0].name, target, groupNames, deletedNames, nodeNames, true)
 		if err != nil {
 			return conversion{}, err
 		}
 		return conversion{data: renderSurge(surgeLines, groups, rules), skippedNodes: skipped, skippedRules: skippedRules}, nil
 	}
 	if r.clashBase != "" {
-		data, skippedRules, err := renderClashWithBase(r, nodes, groups, groupNames, nodeNames, deletedNames)
+		data, skippedRules, err := renderClashWithBase(r, nodes, groups, groupNames, deletedNames, nodeNames)
 		if err != nil {
 			return conversion{}, err
 		}
 		return conversion{data: data, skippedNodes: skipped, skippedRules: skippedRules}, nil
 	}
 	if !r.enableRuleGen && r.surgeBase != "" {
-		providers, rules, skippedRules, err := convertSurgeBaseRulesToClash(r.surgeBase, r.surgeBaseOrigin, groups[0].name, groupNames, nodeNames, deletedNames)
+		providers, rules, skippedRules, err := convertSurgeBaseRulesToClash(r.surgeBase, r.surgeBaseOrigin, groups[0].name, groupNames, deletedNames, nodeNames)
 		if err != nil {
 			return conversion{}, err
 		}
 		data, err := renderClash(nodes, groups, providers, rules)
 		return conversion{data: data, skippedNodes: skipped, skippedRules: skippedRules}, err
 	}
-	rules, skippedRules, err := renderRules(r.rules, groups[0].name, target, groupNames, nodeNames, deletedNames, true)
+	rules, skippedRules, err := renderRules(r.rules, groups[0].name, target, groupNames, deletedNames, nodeNames, true)
 	if err != nil {
 		return conversion{}, err
 	}
@@ -139,7 +166,7 @@ func (r routing) render(ctx context.Context, target string, input []node, skippe
 	return result, err
 }
 
-func resolveGroups(ctx context.Context, groups []proxyGroup, nodes []node, groupNames, nodeNames, excluded map[string]bool) ([]resolvedGroup, error) {
+func resolveGroups(ctx context.Context, groups []proxyGroup, nodes []node, groupNames, excluded map[string]bool, nodeNames map[string]string) ([]resolvedGroup, error) {
 	var resolved []resolvedGroup
 	index := make(map[string]int, len(groups))
 	for i, g := range groups {
@@ -154,8 +181,10 @@ func resolveGroups(ctx context.Context, groups []proxyGroup, nodes []node, group
 		}
 		for _, s := range g.selectors {
 			if s.literal != "" {
-				if builtinPolicy(s.literal) || groupNames[s.literal] || nodeNames[s.literal] {
+				if builtinPolicy(s.literal) || groupNames[s.literal] {
 					add(normalizePolicy(s.literal))
+				} else if name := nodeNames[s.literal]; name != "" {
+					add(name)
 				} else if !excluded[s.literal] {
 					return nil, fmt.Errorf("group %q references unknown policy %q", g.name, s.literal)
 				}
@@ -170,7 +199,7 @@ func resolveGroups(ctx context.Context, groups []proxyGroup, nodes []node, group
 					return nil, fmt.Errorf("group %q regular expression failed: %w", g.name, err)
 				}
 				if match {
-					add(n.name())
+					add(nodeNames[n.name()])
 				}
 			}
 		}
@@ -207,7 +236,7 @@ func resolveGroups(ctx context.Context, groups []proxyGroup, nodes []node, group
 	return resolved, nil
 }
 
-func renderRules(rules []routeRule, defaultPolicy, target string, groupNames, nodeNames, deletedNames map[string]bool, appendCatchAll bool) ([]string, int, error) {
+func renderRules(rules []routeRule, defaultPolicy, target string, groupNames, deletedNames map[string]bool, nodeNames map[string]string, appendCatchAll bool) ([]string, int, error) {
 	var out []string
 	var skipped int
 	catchAll := "MATCH"
@@ -215,13 +244,10 @@ func renderRules(rules []routeRule, defaultPolicy, target string, groupNames, no
 		catchAll = "FINAL"
 	}
 	for i, rule := range rules {
-		if !groupNames[rule.policy] && !nodeNames[rule.policy] && !builtinPolicy(rule.policy) {
-			if !deletedNames[rule.policy] {
-				return nil, skipped, fmt.Errorf("rule %d references unknown policy %q", i+1, rule.policy)
-			}
-			rule.policy = "REJECT"
+		policy, err := resolveRulePolicy(rule.policy, target, groupNames, deletedNames, nodeNames)
+		if err != nil {
+			return nil, skipped, fmt.Errorf("rule %d %w", i+1, err)
 		}
-		policy := normalizePolicyForTarget(rule.policy, target)
 		if rule.kind == "MATCH" {
 			if i != len(rules)-1 {
 				return nil, skipped, fmt.Errorf("rule %d: catch-all must be the last rule", i+1)
@@ -313,7 +339,7 @@ func clashProxyGroups(groups []resolvedGroup) []map[string]any {
 	return out
 }
 
-func renderClashWithBase(r routing, nodes []node, groups []resolvedGroup, groupNames, nodeNames, deletedNames map[string]bool) ([]byte, int, error) {
+func renderClashWithBase(r routing, nodes []node, groups []resolvedGroup, groupNames, deletedNames map[string]bool, nodeNames map[string]string) ([]byte, int, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(r.clashBase), &doc); err != nil {
 		return nil, 0, fmt.Errorf("parse clash_rule_base YAML: %w", err)
@@ -350,7 +376,7 @@ func renderClashWithBase(r routing, nodes []node, groups []resolvedGroup, groupN
 	var finalRules []string
 	var skipped int
 	if !r.enableRuleGen {
-		rewritten, err := rewriteClashBaseRules(baseRules, groupNames, nodeNames, deletedNames)
+		rewritten, err := rewriteClashBaseRules(baseRules, groupNames, deletedNames, nodeNames)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -359,13 +385,13 @@ func renderClashWithBase(r routing, nodes []node, groups []resolvedGroup, groupN
 			finalRules = []string{"MATCH," + groups[0].name}
 		}
 	} else if r.overwriteRules {
-		generated, s, err := renderRules(r.rules, groups[0].name, "clash", groupNames, nodeNames, deletedNames, true)
+		generated, s, err := renderRules(r.rules, groups[0].name, "clash", groupNames, deletedNames, nodeNames, true)
 		if err != nil {
 			return nil, s, err
 		}
 		finalRules, skipped = generated, s
 	} else {
-		rewritten, err := rewriteClashBaseRules(baseRules, groupNames, nodeNames, deletedNames)
+		rewritten, err := rewriteClashBaseRules(baseRules, groupNames, deletedNames, nodeNames)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -376,7 +402,7 @@ func renderClashWithBase(r routing, nodes []node, groups []resolvedGroup, groupN
 				finalRules = []string{"MATCH," + groups[0].name}
 			}
 		} else {
-			generated, s, err := renderRules(r.rules, groups[0].name, "clash", groupNames, nodeNames, deletedNames, !hasCatchAll)
+			generated, s, err := renderRules(r.rules, groups[0].name, "clash", groupNames, deletedNames, nodeNames, !hasCatchAll)
 			if err != nil {
 				return nil, s, err
 			}
@@ -424,14 +450,14 @@ func setYAMLMapValue(mapping *yaml.Node, key string, value any) error {
 	return nil
 }
 
-func rewriteClashBaseRules(lines []string, groupNames, nodeNames, deletedNames map[string]bool) ([]string, error) {
+func rewriteClashBaseRules(lines []string, groupNames, deletedNames map[string]bool, nodeNames map[string]string) ([]string, error) {
 	out := make([]string, 0, len(lines))
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
 			continue
 		}
-		rewritten, err := rewriteRuleLinePolicy(trimmed, "clash", groupNames, nodeNames, deletedNames)
+		rewritten, err := rewriteRuleLinePolicy(trimmed, "clash", groupNames, deletedNames, nodeNames)
 		if err != nil {
 			return nil, fmt.Errorf("clash_rule_base rule %d: %w", i+1, err)
 		}
@@ -534,7 +560,7 @@ func formatSurgeGroups(groups []resolvedGroup) []string {
 	return lines
 }
 
-func renderSurgeWithBase(r routing, proxies []string, groups []resolvedGroup, groupNames, nodeNames, deletedNames map[string]bool) ([]byte, int, error) {
+func renderSurgeWithBase(r routing, proxies []string, groups []resolvedGroup, groupNames, deletedNames map[string]bool, nodeNames map[string]string) ([]byte, int, error) {
 	preamble, sections := parseSurgeSections(r.surgeBase)
 	groupLines := formatSurgeGroups(groups)
 
@@ -572,7 +598,7 @@ func renderSurgeWithBase(r routing, proxies []string, groups []resolvedGroup, gr
 	var finalRuleLines []string
 	var skipped int
 	if !r.enableRuleGen {
-		processed, active, _, err := rewriteSurgeBaseRules(baseRuleLines, groupNames, nodeNames, deletedNames)
+		processed, active, _, err := rewriteSurgeBaseRules(baseRuleLines, groupNames, deletedNames, nodeNames)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -581,13 +607,13 @@ func renderSurgeWithBase(r routing, proxies []string, groups []resolvedGroup, gr
 			finalRuleLines = append(finalRuleLines, "FINAL,"+groups[0].name)
 		}
 	} else if r.overwriteRules {
-		generated, s, err := renderRules(r.rules, groups[0].name, "surge", groupNames, nodeNames, deletedNames, true)
+		generated, s, err := renderRules(r.rules, groups[0].name, "surge", groupNames, deletedNames, nodeNames, true)
 		if err != nil {
 			return nil, s, err
 		}
 		finalRuleLines, skipped = generated, s
 	} else {
-		processed, active, hasCatchAll, err := rewriteSurgeBaseRules(baseRuleLines, groupNames, nodeNames, deletedNames)
+		processed, active, hasCatchAll, err := rewriteSurgeBaseRules(baseRuleLines, groupNames, deletedNames, nodeNames)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -597,7 +623,7 @@ func renderSurgeWithBase(r routing, proxies []string, groups []resolvedGroup, gr
 				finalRuleLines = append(finalRuleLines, "FINAL,"+groups[0].name)
 			}
 		} else {
-			generated, s, err := renderRules(r.rules, groups[0].name, "surge", groupNames, nodeNames, deletedNames, !hasCatchAll)
+			generated, s, err := renderRules(r.rules, groups[0].name, "surge", groupNames, deletedNames, nodeNames, !hasCatchAll)
 			if err != nil {
 				return nil, s, err
 			}
@@ -638,7 +664,7 @@ func isCommentOrBlank(line string) bool {
 	return trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") || strings.HasPrefix(trimmed, "//")
 }
 
-func rewriteSurgeBaseRules(lines []string, groupNames, nodeNames, deletedNames map[string]bool) ([]string, int, bool, error) {
+func rewriteSurgeBaseRules(lines []string, groupNames, deletedNames map[string]bool, nodeNames map[string]string) ([]string, int, bool, error) {
 	out := make([]string, 0, len(lines))
 	active := 0
 	hasCatchAll := false
@@ -647,7 +673,7 @@ func rewriteSurgeBaseRules(lines []string, groupNames, nodeNames, deletedNames m
 			out = append(out, line)
 			continue
 		}
-		rewritten, err := rewriteRuleLinePolicy(strings.TrimSpace(line), "surge", groupNames, nodeNames, deletedNames)
+		rewritten, err := rewriteRuleLinePolicy(strings.TrimSpace(line), "surge", groupNames, deletedNames, nodeNames)
 		if err != nil {
 			return nil, active, hasCatchAll, fmt.Errorf("surge_rule_base rule line %d: %w", i+1, err)
 		}
@@ -660,7 +686,7 @@ func rewriteSurgeBaseRules(lines []string, groupNames, nodeNames, deletedNames m
 	return out, active, hasCatchAll, nil
 }
 
-func rewriteRuleLinePolicy(line, target string, groupNames, nodeNames, deletedNames map[string]bool) (string, error) {
+func rewriteRuleLinePolicy(line, target string, groupNames, deletedNames map[string]bool, nodeNames map[string]string) (string, error) {
 	head, _, _ := strings.Cut(line, ",")
 	kind := strings.ToUpper(strings.TrimSpace(head))
 	parts, err := splitFields(line, kind == "AND" || kind == "OR" || kind == "NOT")
@@ -674,7 +700,7 @@ func rewriteRuleLinePolicy(line, target string, groupNames, nodeNames, deletedNa
 	if len(parts) <= policyIdx {
 		return "", errors.New("rule missing policy")
 	}
-	policy, err := resolveRulePolicy(parts[policyIdx], target, groupNames, nodeNames, deletedNames)
+	policy, err := resolveRulePolicy(parts[policyIdx], target, groupNames, deletedNames, nodeNames)
 	if err != nil {
 		return "", err
 	}
@@ -685,18 +711,21 @@ func rewriteRuleLinePolicy(line, target string, groupNames, nodeNames, deletedNa
 	return strings.Join(parts, ","), nil
 }
 
-func resolveRulePolicy(policy, target string, groupNames, nodeNames, deletedNames map[string]bool) (string, error) {
+func resolveRulePolicy(policy, target string, groupNames, deletedNames map[string]bool, nodeNames map[string]string) (string, error) {
 	policy = strings.TrimSpace(policy)
-	if !groupNames[policy] && !nodeNames[policy] && !builtinPolicy(policy) {
-		if !deletedNames[policy] {
-			return "", fmt.Errorf("references unknown policy %q", policy)
-		}
-		policy = "REJECT"
+	if groupNames[policy] || builtinPolicy(policy) {
+		return normalizePolicyForTarget(policy, target), nil
 	}
-	return normalizePolicyForTarget(policy, target), nil
+	if name := nodeNames[policy]; name != "" {
+		return name, nil
+	}
+	if deletedNames[policy] {
+		return "REJECT", nil
+	}
+	return "", fmt.Errorf("references unknown policy %q", policy)
 }
 
-func convertSurgeBaseRulesToClash(surgeBase, baseOrigin, defaultPolicy string, groupNames, nodeNames, deletedNames map[string]bool) (map[string]clashRuleProvider, []string, int, error) {
+func convertSurgeBaseRulesToClash(surgeBase, baseOrigin, defaultPolicy string, groupNames, deletedNames map[string]bool, nodeNames map[string]string) (map[string]clashRuleProvider, []string, int, error) {
 	_, sections := parseSurgeSections(surgeBase)
 	var ruleLines []string
 	for _, sec := range sections {
@@ -750,7 +779,7 @@ func convertSurgeBaseRulesToClash(surgeBase, baseOrigin, defaultPolicy string, g
 		}
 		switch kind {
 		case "FINAL", "MATCH":
-			policy, err := resolveRulePolicy(parts[1], "clash", groupNames, nodeNames, deletedNames)
+			policy, err := resolveRulePolicy(parts[1], "clash", groupNames, deletedNames, nodeNames)
 			if err != nil {
 				return nil, nil, skipped, fmt.Errorf("surge_rule_base rule line %d: %w", i+1, err)
 			}
@@ -760,7 +789,7 @@ func convertSurgeBaseRulesToClash(surgeBase, baseOrigin, defaultPolicy string, g
 			if len(parts) < 3 {
 				return nil, nil, skipped, fmt.Errorf("surge_rule_base rule line %d: %s requires url and policy", i+1, kind)
 			}
-			policy, err := resolveRulePolicy(parts[2], "clash", groupNames, nodeNames, deletedNames)
+			policy, err := resolveRulePolicy(parts[2], "clash", groupNames, deletedNames, nodeNames)
 			if err != nil {
 				return nil, nil, skipped, fmt.Errorf("surge_rule_base rule line %d: %w", i+1, err)
 			}
@@ -783,7 +812,7 @@ func convertSurgeBaseRulesToClash(surgeBase, baseOrigin, defaultPolicy string, g
 			if len(parts) < 3 {
 				return nil, nil, skipped, fmt.Errorf("surge_rule_base rule line %d: %s requires condition and policy", i+1, kind)
 			}
-			policy, err := resolveRulePolicy(parts[2], "clash", groupNames, nodeNames, deletedNames)
+			policy, err := resolveRulePolicy(parts[2], "clash", groupNames, deletedNames, nodeNames)
 			if err != nil {
 				return nil, nil, skipped, fmt.Errorf("surge_rule_base rule line %d: %w", i+1, err)
 			}
@@ -806,7 +835,7 @@ func convertSurgeBaseRulesToClash(surgeBase, baseOrigin, defaultPolicy string, g
 			if len(parts) < 3 {
 				return nil, nil, skipped, fmt.Errorf("surge_rule_base rule line %d: rule missing policy", i+1)
 			}
-			policy, err := resolveRulePolicy(parts[2], "clash", groupNames, nodeNames, deletedNames)
+			policy, err := resolveRulePolicy(parts[2], "clash", groupNames, deletedNames, nodeNames)
 			if err != nil {
 				return nil, nil, skipped, fmt.Errorf("surge_rule_base rule line %d: %w", i+1, err)
 			}

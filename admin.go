@@ -841,7 +841,14 @@ func (a *app) renderAdmin(w http.ResponseWriter, r *http.Request, state appState
 }
 
 func (a *app) downloadConfig(w http.ResponseWriter, r *http.Request) {
-	name, target := r.PathValue("profile"), targetType(r.PathValue("target"))
+	name, target := r.PathValue("profile"), r.PathValue("target")
+	switch target {
+	case "index.yaml":
+		target = "clash"
+	case "surge.conf":
+		target = "surge"
+	}
+	target = targetType(target)
 	state, err := a.readState()
 	if _, ok := state.profiles[name]; !ok || target == "" {
 		http.NotFound(w, r)
@@ -870,9 +877,9 @@ func (a *app) downloadConfig(w http.ResponseWriter, r *http.Request) {
 			includedGroups[id] = true
 		}
 	}
-	extension := ".yaml"
+	filename := "index.yaml"
 	if target == "surge" {
-		extension = ".conf"
+		filename = time.Now().In(time.FixedZone("Asia/Taipei", 8*60*60)).Format("060102") + ".conf"
 	}
-	a.writeConfiguration(w, r, state, name, target, "index"+extension, "", includedGroups)
+	a.writeConfiguration(w, r, state, name, target, filename, "", includedGroups)
 }

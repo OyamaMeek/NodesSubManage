@@ -637,3 +637,22 @@
 - **Git 提交**：`ec82583faa8353f7f87e9b98e2be711f1e9d371e fix: import Trojan WebSocket share links`
 
 ---
+
+
+## [2026-12-03 21:31] 修复配置下载并为导出节点添加国旗
+
+- **需求/问题描述**：
+  > Clash 下载出现 HTML 文件名，Surge 要按日期命名，节点名字需要国旗，并复查 Surge VLESS。
+
+- **实际实现的功能与改动**：
+  - 管理页从带扩展名的路径下载 Clash 的 `index.yaml` 和按台北日期命名的 Surge 配置。
+  - 两种导出为可识别的名称添加国旗，保留源节点、已有国旗及策略匹配，并改写显式策略引用。
+  - Chrome 型指纹的 VLESS REALITY 采用 Surge 的默认握手，使用 Mac 6.12 支持的配置参数。
+  - Go 全量测试、`go vet`、Chromium 实际下载和 Linux amd64 构建通过。AK 上以正式设置副本导出的两种配置分别通过 Mihomo 和 Surge Mac CLI 校验。
+
+- **涉及文件**：
+  - `admin.go`、`surge.go`、`export.go`、`node_flags.go`、`web/admin.html`、相应测试和 `README.md`。
+
+- **Git 提交**：待提交
+
+---
