@@ -234,6 +234,133 @@ Native = trojan, 192.0.2.8, 443, password="example, with \"quotes\"", sni=exampl
 	}
 }
 
+func TestSurgeRuleBaseAndTemplateRenderBothFormats(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, dir, "profiles.yaml.settings.json", enabledSubscriptionTestState)
+	var upstream *httptest.Server
+	upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/happa.ini":
+			fmt.Fprintf(w, "[custom]\r\nsurge_rule_base=%s/happa.conf\r\nenable_rule_generator=false\r\noverwrite_original_rules=false\r\ncustom_proxy_group=Proxy`select`[]All Proxies`[]JP`[]DIRECT\r\ncustom_proxy_group=All Proxies`select`.*\r\ncustom_proxy_group=China`select`[]DIRECT`[]All Proxies\r\ncustom_proxy_group=Global`select`[]Proxy`[]All Proxies\r\ncustom_proxy_group=Final`select`[]Proxy`[]DIRECT\r\ncustom_proxy_group=JP`select`^JP-\r\n\r\n[template]\r\ndns_server=dns-server = 1.1.1.1, 1.0.0.1\r\nchaoxing_host=mooc.example.edu = server:https://dns.alidns.com/dns-query\r\nudp_443_rule=AND,((PROTOCOL,UDP), (DEST-PORT,443)),REJECT-NO-DROP\r\nstun_rule=PROTOCOL,STUN,REJECT\r\ndot_rule=PROTOCOL,DOT,All Proxies\r\nua_rule=USER-AGENT,WeChat*,DIRECT\r\nreject_rule=RULE-SET,%s/lists/reject-no-drop.conf,REJECT-NO-DROP,extended-matching\r\nlan_china_rule=RULE-SET,%s/lists/Lan.list,China\r\nlan_direct_rule=RULE-SET,%s/lists/Lan.list,DIRECT\r\nglobal_domain_rule=DOMAIN-SET,%s/lists/Global_Domain.list,Global\r\nwechat_cn_rule=AND,((OR,((PROCESS-NAME,WeChat),(DOMAIN-SUFFIX,qpic.cn))),(GEOIP,CN)),DIRECT\r\ngeoip_cn_rule=GEOIP,CN,DIRECT\r\nfinal_rule=FINAL,Final,dns-failed\r\n",
+				upstream.URL, upstream.URL, upstream.URL, upstream.URL, upstream.URL)
+		case "/happa.conf":
+			fmt.Fprint(w, "# Happa base\r\n[General]\r\nwifi-assist = false\r\n{{ local.dns_server }}\r\n\r\n[Proxy]\r\n# generated\r\n\r\n[Proxy Group]\r\n# generated\r\n\r\n[Rule]\r\n{{ local.udp_443_rule }}\r\n{{ local.stun_rule }}\r\n{{ local.dot_rule }}\r\n{{ local.ua_rule }}\r\n{{ local.reject_rule }}\r\n{{ local.lan_china_rule }}\r\n{{ local.global_domain_rule }}\r\n{{ local.wechat_cn_rule }}\r\n{{ local.lan_direct_rule }}\r\n{{ local.geoip_cn_rule }}\r\n{{ local.final_rule }}\r\n\r\n[Host]\r\n{{ local.chaoxing_host }}\r\nmtalk.google.com = 108.177.125.188\r\n\r\n[MITM]\r\nskip-server-cert-verify = true\r\n\r\n[Script]\r\nDaily = type=cron,cronexp=4 8 * * ?,script-path=https://example.org/one.js\r\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    token: '%s'\n    rules: %s/happa.ini\n    sources:\n      - node: 'ss://YWVzLTEyOC1nY206dGVzdA@192.0.2.12:443#JP-Tokyo-1'\n", testToken, upstream.URL))
+	app, err := loadApp(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(app.handler())
+	defer server.Close()
+
+	res, err := server.Client().Get(server.URL + "/sub/home/surge?token=" + testToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var surgeOut bytes.Buffer
+	_, _ = surgeOut.ReadFrom(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("surge status %d: %s", res.StatusCode, &surgeOut)
+	}
+	surgeText := surgeOut.String()
+	for _, want := range []string{
+		"wifi-assist = false",
+		"dns-server = 1.1.1.1, 1.0.0.1",
+		"JP-Tokyo-1 = ss, 192.0.2.12, 443",
+		"JP = select, JP-Tokyo-1",
+		"AND,((PROTOCOL,UDP), (DEST-PORT,443)),REJECT-NO-DROP",
+		"RULE-SET," + upstream.URL + "/lists/reject-no-drop.conf,REJECT-NO-DROP,extended-matching",
+		"DOMAIN-SET," + upstream.URL + "/lists/Global_Domain.list,Global",
+		"FINAL,Final,dns-failed",
+		"[Host]\nmooc.example.edu = server:https://dns.alidns.com/dns-query",
+		"[MITM]\nskip-server-cert-verify = true",
+		"[Script]\nDaily = type=cron",
+	} {
+		if !strings.Contains(surgeText, want) {
+			t.Errorf("surge output missing %q:\n%s", want, surgeText)
+		}
+	}
+	if strings.Contains(surgeText, "{{") || strings.Contains(surgeText, "\r") {
+		t.Errorf("surge output contains unrendered template or CR:\n%s", surgeText)
+	}
+
+	res, err = server.Client().Get(server.URL + "/sub/home/clash?token=" + testToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var clashOut bytes.Buffer
+	_, _ = clashOut.ReadFrom(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("clash status %d: %s", res.StatusCode, &clashOut)
+	}
+	if res.Header.Get("X-Nodesub-Skipped-Rules") != "3" {
+		t.Errorf("expected 3 skipped Surge-only rules (STUN, DOT, USER-AGENT), got %q", res.Header.Get("X-Nodesub-Skipped-Rules"))
+	}
+	clashText := clashOut.String()
+	for _, want := range []string{
+		"rule-providers:",
+		"behavior: classical",
+		"behavior: domain",
+		"format: text",
+		upstream.URL + "/lists/reject-no-drop.conf",
+		upstream.URL + "/lists/Global_Domain.list",
+		"AND,((NETWORK,UDP),(DST-PORT,443)),REJECT",
+		"RULE-SET,reject-no-drop,REJECT",
+		"RULE-SET,Lan,China",
+		"RULE-SET,Lan,DIRECT",
+		"RULE-SET,Global_Domain,Global",
+		"AND,((OR,((PROCESS-NAME,WeChat),(DOMAIN-SUFFIX,qpic.cn))),(GEOIP,CN)),DIRECT",
+		"GEOIP,CN,DIRECT",
+		"MATCH,Final",
+	} {
+		if !strings.Contains(clashText, want) {
+			t.Errorf("clash output missing %q:\n%s", want, clashText)
+		}
+	}
+	if strings.Contains(clashText, "REJECT-NO-DROP") || strings.Contains(clashText, "USER-AGENT") || strings.Contains(clashText, "PROTOCOL,STUN") || strings.Contains(clashText, "extended-matching") {
+		t.Errorf("clash output contains Surge-only syntax:\n%s", clashText)
+	}
+	if strings.Count(clashText, upstream.URL+"/lists/Lan.list") != 1 {
+		t.Errorf("expected duplicate Lan.list rule-provider to be deduplicated:\n%s", clashText)
+	}
+}
+
+func TestClashRuleBaseAndTemplatePreservesBaseSettings(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, dir, "clash-base.yaml", "mixed-port: 7897\nallow-lan: true\nmode: rule\nlog-level: {{ local.log_level }}\ndns:\n  enable: true\nrules:\n  - DOMAIN,base.example,DIRECT\n")
+	writeFixture(t, dir, "routing.ini", "[custom]\nclash_rule_base=clash-base.yaml\nenable_rule_generator=true\noverwrite_original_rules=false\ncustom_proxy_group=Proxy`select`.*\nruleset=Proxy,[]DOMAIN,extra.example\nruleset=Proxy,[]FINAL\n[template]\nlog_level=warning\n")
+	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    rules: routing.ini\n    sources:\n      - node: '%s'\n", realityLink))
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"convert", "-config", path, "-profile", "home", "-target", "clash"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, want := range []string{"mixed-port: 7897", "allow-lan: true", "log-level: warning", "dns:", "DOMAIN,base.example,DIRECT", "DOMAIN,extra.example,Proxy", "MATCH,Proxy"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("clash output missing %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestUndefinedTemplateVariableFails(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, dir, "base.conf", "[General]\n{{ local.missing_var }}\n")
+	writeFixture(t, dir, "routing.ini", "[custom]\nsurge_rule_base=base.conf\nenable_rule_generator=false\n")
+	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    rules: routing.ini\n    sources:\n      - node: '%s'\n", realityLink))
+	var out bytes.Buffer
+	err := run(context.Background(), []string{"convert", "-config", path, "-profile", "home", "-target", "surge"}, &out)
+	if err == nil || !strings.Contains(err.Error(), "missing_var") {
+		t.Fatalf("expected undefined template variable error, got %v", err)
+	}
+}
+
 func writeMinimalRouting(t *testing.T, dir string) {
 	t.Helper()
 	writeFixture(t, dir, "routing.ini", "[custom]\n")

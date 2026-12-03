@@ -1,6 +1,32 @@
 const copyStatus = document.querySelector("#copy-status");
 const copyTimers = new WeakMap();
 
+const programUpdatePending = document.querySelector("[data-program-update-pending]");
+if (programUpdatePending) {
+  const deadline = Date.now() + 15 * 60 * 1000;
+  const pollProgramUpdate = async () => {
+    try {
+      const response = await fetch("/settings/update", { signal: AbortSignal.timeout(5000) });
+      if (response.status === 401) {
+        window.location.replace("/login");
+        return;
+      }
+      if (response.ok && (await response.text()).trim() !== "pending") {
+        window.location.reload();
+        return;
+      }
+    } catch {
+      // 服务重启期间，轮询请求可能暂时无法连接。
+    }
+    if (Date.now() >= deadline) {
+      programUpdatePending.textContent = "等待更新结果超时，请刷新页面或检查更新服务日志。";
+      return;
+    }
+    window.setTimeout(pollProgramUpdate, 2000);
+  };
+  window.setTimeout(pollProgramUpdate, 2000);
+}
+
 for (const button of document.querySelectorAll("[data-copy]")) {
   const defaultLabel = button.textContent;
   button.addEventListener("click", async () => {

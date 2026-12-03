@@ -26,8 +26,10 @@ jobs:
           cache-dependency-path: go.sum
       - name: Test release versioning
         run: bash .github/scripts/release-tag-test.sh
-      - name: Test one-command Linux installation
-        run: sudo bash .github/scripts/install-test.sh
+      - name: Test one-command Linux installation and panel update
+        run: |
+          go build -ldflags '-X main.version=v0.0.0' -o .work/nodesub-before-update .
+          sudo bash .github/scripts/install-test.sh .work/nodesub-before-update
       - name: Test Go code
         run: go test -race -count=1 ./...
       - name: Vet Go code
@@ -68,10 +70,12 @@ jobs:
       - name: Build release binaries
         if: steps.version.outputs.tag != ''
         shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           mkdir -p .work/release
           for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o ".work/release/nodesub-linux-$arch" .
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags "-X main.version=$RELEASE_TAG" -o ".work/release/nodesub-linux-$arch" .
           done
           cd .work/release
           sha256sum nodesub-linux-amd64 nodesub-linux-arm64 > SHA256SUMS

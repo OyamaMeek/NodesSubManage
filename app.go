@@ -58,6 +58,8 @@ type app struct {
 	adminMu      sync.Mutex
 	base         appState
 	client       *http.Client
+
+	updateStatusDir string
 }
 
 var profileID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
@@ -276,7 +278,7 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	settings := state.config.Settings
-	routing, err := a.loadRouting(ctx, firstNonempty(settings.INIURL, p.Rules, defaultINIURL))
+	routing, err := a.loadRouting(ctx, firstNonempty(settings.INIURL, p.Rules, defaultINIURL), target)
 	if err != nil {
 		return conversion{}, err
 	}

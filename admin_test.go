@@ -273,6 +273,47 @@ func TestAdminSettingsPinINIAndExportRestorableData(t *testing.T) {
 	}
 }
 
+func TestAdminDownloadUsesINIRuleBaseAndTemplate(t *testing.T) {
+	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
+	var upstream *httptest.Server
+	upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/custom.ini":
+			fmt.Fprintf(w, "[custom]\nsurge_rule_base=%s/base.conf\nenable_rule_generator=false\noverwrite_original_rules=false\ncustom_proxy_group=Proxy`select`[]JP`[]DIRECT\ncustom_proxy_group=JP`select`^JP-\ncustom_proxy_group=Final`select`[]Proxy`[]DIRECT\n[template]\ndns_server=dns-server = 1.1.1.1\nrule_cn=RULE-SET,%s/China.list,DIRECT\nrule_final=FINAL,Final,dns-failed\n", upstream.URL, upstream.URL)
+		case "/base.conf":
+			fmt.Fprint(w, "[General]\n{{ local.dns_server }}\n\n[Proxy]\n\n[Proxy Group]\n\n[Rule]\n{{ local.rule_cn }}\n{{ local.rule_final }}\n\n[Host]\nexample.test = 192.0.2.1\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer upstream.Close()
+	dir := t.TempDir()
+	path := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  demo:\n    token: '%s'\n    sources:\n      - node: 'ss://YWVzLTEyOC1nY206dGVzdA@192.0.2.12:443#JP-Edge'\n", testToken))
+	a := loadAdminTestApp(t, path)
+	server := httptest.NewServer(a.handler())
+	defer server.Close()
+
+	form := url.Values{"ini_url": {upstream.URL + "/custom.ini"}}.Encode()
+	res, _ := requestAdminTest(t, server, "POST", "/settings", form, nil, true)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("saving settings returned %d", res.StatusCode)
+	}
+	res, surgeBody := requestAdminTest(t, server, "GET", "/download/demo/surge", "", nil, true)
+	checkAttachment(t, res, "index.conf")
+	for _, want := range []string{"dns-server = 1.1.1.1", "JP = select, JP-Edge", "RULE-SET," + upstream.URL + "/China.list,DIRECT", "FINAL,Final,dns-failed", "[Host]\nexample.test = 192.0.2.1"} {
+		if !strings.Contains(surgeBody, want) {
+			t.Errorf("downloaded surge config missing %q:\n%s", want, surgeBody)
+		}
+	}
+	res, clashBody := requestAdminTest(t, server, "GET", "/download/demo/clash", "", nil, true)
+	checkAttachment(t, res, "index.yaml")
+	for _, want := range []string{"rule-providers:", upstream.URL + "/China.list", "RULE-SET,China,DIRECT", "MATCH,Final"} {
+		if !strings.Contains(clashBody, want) {
+			t.Errorf("downloaded clash config missing %q:\n%s", want, clashBody)
+		}
+	}
+}
+
 func TestAdminHomeListsNodesWithOneProfile(t *testing.T) {
 	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

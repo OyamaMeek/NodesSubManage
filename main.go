@@ -17,11 +17,14 @@ import (
 )
 
 const usage = `Usage:
+  nodesub version
   nodesub list    -config profiles.yaml
   nodesub convert -config profiles.yaml -profile NAME -target clash|surge
   nodesub serve   -config profiles.yaml -listen 127.0.0.1:18989
   nsm -manage [-settings FILE]
 `
+
+var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -38,6 +41,10 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	command := args[0]
+	if command == "version" && len(args) == 1 {
+		_, err := fmt.Fprintln(out, version)
+		return err
+	}
 	if command == "-manage" {
 		return runManagement(ctx, args[1:], os.Stdin, out)
 	}
@@ -103,6 +110,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	case "serve":
 		if err := state.validateTokens(); err != nil {
 			return err
+		}
+		if app.location == "/etc/nodesub/profiles.yaml" && app.settingsPath == "/var/lib/nodesub/settings.json" && *listen == "127.0.0.1:18989" {
+			app.updateStatusDir = "/var/lib/nodesub-update"
 		}
 		return serve(ctx, *listen, app, out)
 	}

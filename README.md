@@ -54,6 +54,12 @@ profiles:
 
 面向 `main` 的 PR 运行测试、静态检查和构建。推送到 `main` 的非文档变更通过同样的检查后自动发布。版本从 `0.0.1` 逐次递增，到 `0.0.999` 停止。变更主版本号、次版本号或发布范围须经项目所有者同意。
 
+### 面板一键更新
+
+在通过一键安装脚本配置的 Linux systemd 实例中，登录后打开「设置 → 程序更新」，点击「一键更新」。面板会显示当前版本和更新结果。更新服务下载并校验 GitHub 最新正式版，替换程序并短暂重启 `nodesub.service`。新版本健康检查失败时会恢复上一版。查看更新详情可运行 `sudo journalctl -u nodesub-update.service -n 50`。
+
+使用旧版安装脚本的标准 systemd 实例，先重新运行新版安装脚本启用更新服务，再执行一次 `sudo systemctl start nodesub-update.service`，将旧版升级到支持面板更新的版本。可用 `nodesub version` 查看正式版版本号。手动运行或使用自定义路径、端口的实例按上文的发布包流程更新。
+
 ## 订阅服务
 
 ```sh
@@ -128,9 +134,9 @@ ruleset=Proxy,[]FINAL
 
 `ruleset` 可使用行内规则、本地文件或 HTTP(S) 地址。规则列表支持 Surge、Quantumult X、`clash-domain`、`clash-ipcidr` 和 `clash-classic`。`!!import:` 可引用策略组和规则列表片段。支持 `select`、`url-test`、`fallback` 和 `load-balance`，节点匹配支持正则、策略引用、`!!GROUP=` 和 `!!GROUPID=`。规则列表依照 INI 顺序展开，`FINAL` 根据格式输出为 `MATCH` 或 `FINAL`。本地相对引用以所在 INI 或导入片段的目录为基准。
 
-也可读取 Subconverter 主配置的 `[proxy_groups]` 和 `[rulesets]` 节。每次导出都会重新读取规则来源。可读取 `ruleset` 尾部的刷新间隔字段，刷新时机由导出请求决定。INI 负责生成策略组和规则，源订阅仅导入节点。Subconverter 的脚本选择器和客户端配置底板不在支持范围内。
+也可读取 Subconverter 主配置的 `[proxy_groups]` 和 `[rulesets]` 节。每次导出都会重新读取规则来源。可读取 `ruleset` 尾部的刷新间隔字段，刷新时机由导出请求决定。INI 负责生成策略组、底板模板和规则，源订阅仅导入节点。支持 `[custom]` 中的 `surge_rule_base`、`clash_rule_base` 以及 `[template]` 变量替换（`{{ local.<key> }}` 与 `default(...)`）；Subconverter 的脚本选择器不在支持范围内。
 
-默认 HappaConfig 提供策略组，其 `surge_rule_base` 和 `[template]` 中的分流规则属于 Surge 底板。使用此 INI 时，导出结果以 `Proxy` 作为兜底策略。
+默认 HappaConfig 通过 `surge_rule_base` 与 `[template]` 定义完整分流：导出 Surge 时保留底板的 `[General]`、`[Rule]`、`[Host]`、`[MITM]` 与 `[Script]` 等段落并写入当前节点和策略组；导出 Clash（Mihomo）时将底板 `[Rule]` 中的 `RULE-SET`/`DOMAIN-SET` 转为 `rule-providers`，并转换可表达的内联及逻辑规则，跳过 Surge 专用规则。
 
 ## 客户端兼容性
 

@@ -16,8 +16,14 @@ import (
 )
 
 type routing struct {
-	groups []proxyGroup
-	rules  []routeRule
+	groups          []proxyGroup
+	rules           []routeRule
+	enableRuleGen   bool
+	overwriteRules  bool
+	surgeBase       string
+	surgeBaseOrigin string
+	clashBase       string
+	clashBaseOrigin string
 }
 
 type proxyGroup struct {
@@ -46,16 +52,16 @@ type iniEntry struct {
 	value, origin string
 }
 
-func (a *app) loadRouting(ctx context.Context, location string) (routing, error) {
+func (a *app) loadRouting(ctx context.Context, location, target string) (routing, error) {
 	if location == "" {
-		return routing{}, nil
+		return routing{enableRuleGen: true}, nil
 	}
 	data, origin, err := a.read(ctx, a.location, location)
 	if err != nil {
 		return routing{}, fmt.Errorf("read routing INI: %w", err)
 	}
 	config, err := ini.LoadSources(ini.LoadOptions{
-		Insensitive: true, AllowShadows: true, AllowDuplicateShadowValues: true,
+		InsensitiveSections: true, AllowShadows: true, AllowDuplicateShadowValues: true,
 		KeyValueDelimiters: "=", IgnoreInlineComment: true, IgnoreContinuation: true,
 		PreserveSurroundedQuote: true,
 	}, data)
@@ -64,15 +70,17 @@ func (a *app) loadRouting(ctx context.Context, location string) (routing, error)
 	}
 	groupSection, err := config.GetSection("custom")
 	ruleSection := groupSection
+	baseSection := groupSection
 	enabledKey := "enable_rule_generator"
 	if err != nil {
 		groupSection = routingSection(config, "proxy_groups", "clash_proxy_group", "proxy_group")
 		ruleSection = routingSection(config, "rulesets", "ruleset")
+		baseSection = routingSection(config, "common")
 		if ruleSection.Name() != ini.DefaultSection {
 			enabledKey = "enabled"
 		}
 	}
-	var result routing
+	result := routing{enableRuleGen: true}
 	groups, err := a.expandEntries(ctx, origin, iniEntries(groupSection, "custom_proxy_group"), 0)
 	if err != nil {
 		return routing{}, fmt.Errorf("read custom_proxy_group: %w", err)
@@ -85,15 +93,37 @@ func (a *app) loadRouting(ctx context.Context, location string) (routing, error)
 		result.groups = append(result.groups, group)
 	}
 	for _, key := range []string{enabledKey, "overwrite_original_rules"} {
-		if setting, err := ruleSection.GetKey(key); err == nil {
+		if setting, ok := iniKey(ruleSection, key); ok {
 			value, err := strconv.ParseBool(strings.TrimSpace(stripComment(setting.String())))
 			if err != nil {
 				return routing{}, fmt.Errorf("%s needs a boolean", key)
 			}
-			if key == enabledKey && !value {
-				return result, nil
+			if key == enabledKey {
+				result.enableRuleGen = value
+			} else {
+				result.overwriteRules = value
 			}
 		}
+	}
+	templateVars, templateVarsLower := loadTemplateVars(config)
+	surgeBaseRef := iniValue(baseSection, "surge_rule_base")
+	clashBaseRef := iniValue(baseSection, "clash_rule_base")
+	if target == "clash" && clashBaseRef != "" {
+		rendered, baseOrigin, err := a.loadRuleBase(ctx, origin, clashBaseRef, templateVars, templateVarsLower)
+		if err != nil {
+			return routing{}, fmt.Errorf("clash_rule_base: %w", err)
+		}
+		result.clashBase, result.clashBaseOrigin = rendered, baseOrigin
+	}
+	if surgeBaseRef != "" && (target == "surge" || (target == "clash" && clashBaseRef == "" && !result.enableRuleGen)) {
+		rendered, baseOrigin, err := a.loadRuleBase(ctx, origin, surgeBaseRef, templateVars, templateVarsLower)
+		if err != nil {
+			return routing{}, fmt.Errorf("surge_rule_base: %w", err)
+		}
+		result.surgeBase, result.surgeBaseOrigin = rendered, baseOrigin
+	}
+	if !result.enableRuleGen {
+		return result, nil
 	}
 	entries := iniEntries(ruleSection, "ruleset")
 	if len(entries) == 0 {
@@ -122,11 +152,133 @@ func routingSection(config *ini.File, names ...string) *ini.Section {
 	return config.Section(ini.DefaultSection)
 }
 
-func iniEntries(section *ini.Section, key string) []string {
-	if entry, err := section.GetKey(key); err == nil {
-		return entry.ValueWithShadows()
+func iniKey(section *ini.Section, key string) (*ini.Key, bool) {
+	for _, entry := range section.Keys() {
+		if strings.EqualFold(entry.Name(), key) {
+			return entry, true
+		}
 	}
-	return nil
+	return nil, false
+}
+
+func iniValue(section *ini.Section, key string) string {
+	if entry, ok := iniKey(section, key); ok {
+		return strings.TrimSpace(stripComment(entry.String()))
+	}
+	return ""
+}
+
+func iniEntries(section *ini.Section, key string) []string {
+	var out []string
+	for _, entry := range section.Keys() {
+		if strings.EqualFold(entry.Name(), key) {
+			out = append(out, entry.ValueWithShadows()...)
+		}
+	}
+	return out
+}
+
+func loadTemplateVars(config *ini.File) (map[string]string, map[string]string) {
+	vars := map[string]string{"clash.new_field_name": "true"}
+	lower := map[string]string{"clash.new_field_name": "true"}
+	if section, err := config.GetSection("template"); err == nil {
+		for _, entry := range section.Keys() {
+			name := strings.TrimSpace(entry.Name())
+			value := strings.TrimSpace(entry.String())
+			vars[name] = value
+			lower[strings.ToLower(name)] = value
+		}
+	}
+	return vars, lower
+}
+
+func (a *app) loadRuleBase(ctx context.Context, origin, ref string, vars, lowerVars map[string]string) (string, string, error) {
+	data, baseOrigin, err := a.read(ctx, origin, ref)
+	if err != nil {
+		return "", "", err
+	}
+	rendered, err := renderTemplate(string(data), vars, lowerVars)
+	if err != nil {
+		return "", "", err
+	}
+	return rendered, baseOrigin, nil
+}
+
+func renderTemplate(input string, vars, lowerVars map[string]string) (string, error) {
+	normalized := strings.TrimPrefix(strings.ReplaceAll(strings.ReplaceAll(input, "\r\n", "\n"), "\r", "\n"), "\ufeff")
+	var out strings.Builder
+	out.Grow(len(normalized))
+	for i := 0; i < len(normalized); {
+		start := strings.Index(normalized[i:], "{{")
+		if start < 0 {
+			out.WriteString(normalized[i:])
+			break
+		}
+		out.WriteString(normalized[i : i+start])
+		exprStart := i + start + 2
+		end := strings.Index(normalized[exprStart:], "}}")
+		if end < 0 {
+			return "", errors.New("unclosed template expression")
+		}
+		expr := strings.TrimSpace(normalized[exprStart : exprStart+end])
+		value, err := evalTemplateExpr(expr, vars, lowerVars)
+		if err != nil {
+			return "", err
+		}
+		out.WriteString(value)
+		i = exprStart + end + 2
+	}
+	return out.String(), nil
+}
+
+func evalTemplateExpr(expr string, vars, lowerVars map[string]string) (string, error) {
+	if name, ok := strings.CutPrefix(expr, "local."); ok {
+		name = strings.TrimSpace(name)
+		if val, found := lookupTemplateVar(name, vars, lowerVars); found {
+			return val, nil
+		}
+		return "", fmt.Errorf("undefined template variable %q", expr)
+	}
+	if body, ok := strings.CutPrefix(expr, "default("); ok && strings.HasSuffix(body, ")") {
+		inner := strings.TrimSpace(body[:len(body)-1])
+		args, err := splitFields(inner, false)
+		if err != nil || len(args) != 2 {
+			return "", fmt.Errorf("invalid default() expression %q", expr)
+		}
+		fallback, err := unquoteTemplateLiteral(args[1])
+		if err != nil {
+			return "", fmt.Errorf("invalid default() fallback in %q", expr)
+		}
+		if name, ok := strings.CutPrefix(args[0], "local."); ok {
+			if val, found := lookupTemplateVar(strings.TrimSpace(name), vars, lowerVars); found {
+				return val, nil
+			}
+			return fallback, nil
+		}
+		if strings.HasPrefix(args[0], "global.") || strings.HasPrefix(args[0], "request.") {
+			return fallback, nil
+		}
+	}
+	return "", fmt.Errorf("unsupported template expression %q", expr)
+}
+
+func lookupTemplateVar(name string, vars, lowerVars map[string]string) (string, bool) {
+	if val, ok := vars[name]; ok {
+		return val, true
+	}
+	val, ok := lowerVars[strings.ToLower(name)]
+	return val, ok
+}
+
+func unquoteTemplateLiteral(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
+		return strconv.Unquote(value)
+	}
+	if len(value) >= 2 && value[0] == '\'' && value[len(value)-1] == '\'' {
+		return value[1 : len(value)-1], nil
+	}
+	return "", errors.New("expected quoted string literal")
 }
 
 func (a *app) expandEntries(ctx context.Context, origin string, values []string, depth int) ([]iniEntry, error) {
@@ -384,10 +536,15 @@ func parseRule(line, policy string) (routeRule, error) {
 	rule := routeRule{kind: first, policy: policy}
 	switch first {
 	case "FINAL", "MATCH":
-		if len(parts) > 2 {
+		if len(parts) > 3 || (len(parts) == 3 && !strings.EqualFold(parts[2], "dns-failed")) {
 			return routeRule{}, errors.New("invalid catch-all rule")
 		}
 		rule.kind = "MATCH"
+		if len(parts) == 3 {
+			rule.flags = []string{"dns-failed"}
+		} else if len(parts) == 2 && strings.EqualFold(parts[1], "dns-failed") {
+			rule.flags = []string{"dns-failed"}
+		}
 		return rule, nil
 	case "HOST":
 		rule.kind = "DOMAIN"

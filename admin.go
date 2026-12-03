@@ -62,6 +62,9 @@ type adminView struct {
 
 	SubscriptionEnabled bool
 	SubscriptionError   string
+	ProgramVersion      string
+	ProgramUpdate       string
+	ProgramUpdateError  string
 }
 
 type adminProfile struct {
@@ -124,6 +127,8 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /settings", a.requireAdmin(a.showAdminSettings))
 	mux.HandleFunc("POST /settings", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateSettings)).ServeHTTP))
+	mux.HandleFunc("GET /settings/update", a.requireAdmin(a.showProgramUpdate))
+	mux.HandleFunc("POST /settings/update", a.requireAdmin(protect.Handler(http.HandlerFunc(a.requestProgramUpdate)).ServeHTTP))
 	mux.HandleFunc("POST /settings/subscription", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateSubscription)).ServeHTTP))
 	mux.HandleFunc("POST /settings/credentials", a.withAdminHeaders(protect.Handler(http.HandlerFunc(a.updateAdminCredentials)).ServeHTTP))
 	nodeImport := a.requireAdmin(protect.Handler(http.HandlerFunc(a.importNodes)).ServeHTTP)
@@ -471,6 +476,8 @@ func (a *app) showAdminSettings(w http.ResponseWriter, r *http.Request) {
 
 func (a *app) renderSettings(w http.ResponseWriter, r *http.Request, status int, view adminView) {
 	view.Page = "settings"
+	view.ProgramVersion = version
+	view.ProgramUpdate = a.programUpdateStatus()
 	if view.CredentialUsername == "" {
 		view.CredentialUsername = a.admin.Load().Username
 	}

@@ -46,3 +46,60 @@ systemctl is-enabled --quiet nodesub.service
 token=$(awk -F= '$1 == "NODESUB_DEFAULT_TOKEN" {print $2}' /etc/nodesub/nodesub.env)
 [[ $token =~ ^[[:xdigit:]]{64}$ ]]
 [[ $(curl -fsS --user "admin:$password" "$base/download/default/clash") == *InstallerTestNode* ]]
+
+if [[ $# == 0 ]]; then
+  exit 0
+fi
+
+systemctl is-active --quiet nodesub-update.path
+systemctl is-enabled --quiet nodesub-update.path
+latest_checksum=$(sha256sum /usr/local/bin/nodesub)
+settings_checksums=$(sha256sum "${files[@]:1}")
+systemctl stop nodesub.service
+install -m 0755 -- "$1" /usr/local/bin/nodesub
+systemctl start nodesub.service
+old_checksum=$(sha256sum /usr/local/bin/nodesub)
+update_dir=/var/lib/nodesub-update
+drop_in=/etc/systemd/system/nodesub.service.d/rollback-test.conf
+wait_for_update() {
+  local expected=$1 attempt state
+  for ((attempt = 0; attempt < 420; attempt++)); do
+    state=$(systemctl show --property=ActiveState --value nodesub-update.service)
+    if [[ $state == inactive || $state == failed ]] && [[ ! -e /var/lib/nodesub/update.request ]]; then
+      [[ $(cat "$update_dir/result") == "$expected" ]]
+      return
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+request_update() {
+  local attempt page
+  for ((attempt = 0; attempt < 20; attempt++)); do
+    if page=$(curl -fsS --user "admin:$password" "$base/settings") && [[ $page == *'action="/settings/update"'* ]]; then
+      [[ $(curl -fsS --user "admin:$password" --data '' -o /dev/null -w '%{http_code}' "$base/settings/update") == 303 ]]
+      return
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+install -d -- "$(dirname -- "$drop_in")"
+install -m 0644 -- /usr/local/bin/nodesub "$update_dir/before-update"
+printf '%s\n' '[Service]' "ExecStartPre=/usr/bin/cmp -s /usr/local/bin/nodesub $update_dir/before-update" > "$drop_in"
+systemctl daemon-reload
+request_update
+wait_for_update rolled-back
+printf '%s\n' "$old_checksum" | sha256sum --check --status
+[[ $(curl -fsS --user "admin:$password" "$base/settings") == *'已恢复上一版'* ]]
+
+rm -- "$drop_in" "$update_dir/before-update"
+systemctl daemon-reload
+request_update
+wait_for_update updated
+printf '%s\n' "$latest_checksum" "$settings_checksums" | sha256sum --check --status
+[[ $(curl -fsS --user "admin:$password" "$base/") == *InstallerTestNode* ]]
+systemctl start nodesub-update.service
+[[ $(cat "$update_dir/result") == current ]]
