@@ -620,3 +620,20 @@
 - **Git 提交**：`9efb0aac4b317de4a8663180d9f871268dd3fdd6 feat: add panel updates and INI rule bases`
 
 ---
+
+## [2026-12-03 21:12] 修复 Trojan WebSocket 分享链接导入
+
+- **需求/问题描述**：
+  > 新增节点预览无法解析含 `obfs-local` WebSocket 参数的 Trojan 分享链接。
+
+- **实际实现的功能与改动**：
+  - 接受插件值里的原始分号和百分号编码，转换为 WebSocket 传输并保留 TLS SNI、Host 和带查询参数的请求路径。
+  - 管理 HTTP 回归测试覆盖批量预览、保存、重新加载以及 Clash 和 Surge 导出。Mihomo 配置校验通过。
+  - 全量 Go 测试、新增回归用例的竞态测试、`go vet ./...`、本机及 Linux amd64 构建通过。
+
+- **涉及文件**：
+  - `nodes.go`、`node_import_test.go`、`memory/`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

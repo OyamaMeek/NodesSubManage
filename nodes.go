@@ -208,7 +208,11 @@ func parseLink(link string) (node, error) {
 	if err != nil || u.Hostname() == "" || (u.Path != "" && u.Path != "/") {
 		return node{}, errors.New("invalid proxy link or endpoint")
 	}
-	q, err := url.ParseQuery(u.RawQuery)
+	query := u.RawQuery
+	if scheme == "trojan" && strings.Contains(query, ";") {
+		query = escapeTrojanPluginQuery(query)
+	}
+	q, err := url.ParseQuery(query)
 	if err != nil {
 		return node{}, errors.New("invalid proxy link options")
 	}
@@ -285,6 +289,11 @@ func parseLink(link string) (node, error) {
 			setText(v, "down", q.Get("down"))
 		} else {
 			v["udp"] = true
+		}
+		if plugin := q.Get("plugin"); scheme == "trojan" && isTrojanWebSocketPlugin(plugin) {
+			if err := applyTrojanWebSocketPlugin(q, plugin); err != nil {
+				return node{}, err
+			}
 		}
 	case "tuic":
 		if hasPassword {
@@ -516,6 +525,50 @@ func setTransport(v map[string]any, q url.Values) error {
 	default:
 		return fmt.Errorf("%w: transport", unsupportedNode)
 	}
+	return nil
+}
+
+func escapeTrojanPluginQuery(query string) string {
+	params := strings.Split(query, "&")
+	for i, param := range params {
+		key, value, _ := strings.Cut(param, "=")
+		decodedKey, err := url.QueryUnescape(key)
+		if err != nil || decodedKey != "plugin" {
+			continue
+		}
+		if plugin, err := url.QueryUnescape(value); err == nil && isTrojanWebSocketPlugin(plugin) {
+			params[i] = key + "=" + strings.ReplaceAll(value, ";", "%3B")
+		}
+	}
+	return strings.Join(params, "&")
+}
+
+func isTrojanWebSocketPlugin(plugin string) bool {
+	name, options, _ := strings.Cut(plugin, ";")
+	return name == "obfs-local" && strings.Contains(";"+options+";", ";obfs=websocket;")
+}
+
+func applyTrojanWebSocketPlugin(q url.Values, plugin string) error {
+	_, options, _ := strings.Cut(plugin, ";")
+	opts := make(map[string]string)
+	for option := range strings.SplitSeq(options, ";") {
+		key, value, ok := strings.Cut(option, "=")
+		switch key {
+		case "obfs", "obfs-host", "obfs-uri":
+		default:
+			return fmt.Errorf("%w: Trojan plugin option", unsupportedNode)
+		}
+		if _, exists := opts[key]; !ok || exists {
+			return errors.New("invalid Trojan plugin options")
+		}
+		opts[key] = value
+	}
+	if network := q.Get("type"); network != "" && network != "ws" && network != "websocket" {
+		return errors.New("conflicting Trojan transport options")
+	}
+	q.Set("type", "ws")
+	q.Set("host", firstNonempty(q.Get("host"), opts["obfs-host"]))
+	q.Set("path", firstNonempty(q.Get("path"), opts["obfs-uri"]))
 	return nil
 }
 

@@ -8,7 +8,72 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
+
+func TestAdminImportsTrojanWebSocketPluginLinks(t *testing.T) {
+	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
+	dir := t.TempDir()
+	writeMinimalRouting(t, dir)
+	config := writeFixture(t, dir, "profiles.yaml", fmt.Sprintf("profiles:\n  home:\n    rules: routing.ini\n    sources:\n      - node: '%s'\n", realityLink))
+	server := httptest.NewServer(loadAdminTestApp(t, config).handler())
+	defer server.Close()
+
+	const plugin = "obfs-local;obfs=websocket;obfs-host=ws.example;obfs-uri="
+	links := "trojan://fixture@192.0.2.41:443?peer=tls.example&plugin=" + plugin + "/?ed=2560#RawWS\n\n" +
+		"trojan://fixture@192.0.2.42:443?plugin=" + url.QueryEscape(plugin+"/socket?ed=2560&tag=two") + "&peer=tls.example#EncodedWS"
+	form := url.Values{"links": {links}, "group": {"default"}}
+	res, page := requestAdminTest(t, server, "POST", "/nodes/preview", form.Encode(), nil, true)
+	if res.StatusCode != http.StatusOK || !strings.Contains(page, `name="node_name" value="RawWS"`) || !strings.Contains(page, `name="node_name" value="EncodedWS"`) {
+		t.Fatalf("preview returned %d or omitted a Trojan WebSocket node", res.StatusCode)
+	}
+	form["node_name"] = []string{"RawWS", "EncodedWS"}
+	res, _ = requestAdminTest(t, server, "POST", "/nodes", form.Encode(), nil, true)
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("save returned %d, want %d", res.StatusCode, http.StatusSeeOther)
+	}
+
+	restarted := httptest.NewServer(loadAdminTestApp(t, config).handler())
+	defer restarted.Close()
+	res, body := requestAdminTest(t, restarted, "GET", "/download/home/clash", "", nil, true)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("Clash download returned %d", res.StatusCode)
+	}
+	var clash clashConfig
+	if err := yaml.Unmarshal([]byte(body), &clash); err != nil {
+		t.Fatal(err)
+	}
+	paths := map[string]string{"RawWS": "/?ed=2560", "EncodedWS": "/socket?ed=2560&tag=two"}
+	for _, proxy := range clash.Proxies {
+		name := stringValue(proxy["name"])
+		path, imported := paths[name]
+		if !imported {
+			continue
+		}
+		ws, _ := proxy["ws-opts"].(map[string]any)
+		headers, _ := ws["headers"].(map[string]any)
+		if proxy["type"] != "trojan" || proxy["network"] != "ws" || proxy["sni"] != "tls.example" || ws["path"] != path || headers["Host"] != "ws.example" {
+			t.Errorf("Clash did not preserve WebSocket transport for %s", name)
+		}
+		delete(paths, name)
+	}
+	if len(paths) != 0 {
+		t.Errorf("Clash download is missing nodes %v", paths)
+	}
+	res, body = requestAdminTest(t, restarted, "GET", "/download/home/surge", "", nil, true)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("Surge download returned %d", res.StatusCode)
+	}
+	for _, line := range []string{
+		"RawWS = trojan, 192.0.2.41, 443, password=fixture, sni=tls.example, ws=true, ws-headers=Host:ws.example, ws-path=/?ed=2560",
+		"EncodedWS = trojan, 192.0.2.42, 443, password=fixture, sni=tls.example, ws=true, ws-headers=Host:ws.example, ws-path=/socket?ed=2560&tag=two",
+	} {
+		if !strings.Contains(body, line) {
+			t.Errorf("Surge download is missing %q", line)
+		}
+	}
+}
 
 func TestAdminNamesNodesInImportPreview(t *testing.T) {
 	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)

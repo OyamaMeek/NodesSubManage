@@ -108,3 +108,8 @@
 
 - 通过真实 HTTP 请求检查新配置和旧状态的默认关闭、三种订阅入口、设置鉴权与跨源保护、启用和关闭、重启持久化、JSON 备份恢复及管理员下载。
 - 运行 Go 竞态测试、`go vet`、JavaScript 语法检查和 Linux amd64、arm64 构建。
+
+## Trojan WebSocket 分享链接导入
+
+- 使用脱敏链接覆盖原始分号和百分号编码两种插件写法。经过管理 HTTP 的预览、保存及重新加载后，在 Clash 和 Surge 配置中检查 SNI、WebSocket Host 和带查询参数的请求路径。
+- 运行 Go 全量竞态测试、`go vet` 和构建。
