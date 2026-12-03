@@ -133,15 +133,10 @@ func parseClashNodes(content string) ([]node, int, error) {
 	var skipped int
 	for i, entry := range entries {
 		n := node{values: entry}
-		switch n.kind() {
-		case "ss", "ssr", "vmess", "vless", "trojan", "snell", "hysteria", "hysteria2", "tuic", "anytls", "http", "socks5", "wireguard", "ssh", "mieru", "masque", "trusttunnel", "shadowquic", "sudoku", "openvpn":
-		case "", "direct", "reject", "dns":
-			if n.kind() == "" {
-				return nil, skipped, fmt.Errorf("Clash proxy %d has no type", i+1)
-			}
-			skipped++
-			continue
-		default:
+		if n.kind() == "" {
+			return nil, skipped, fmt.Errorf("Clash proxy %d has no type", i+1)
+		}
+		if !supportedClashNodeType(n.kind()) {
 			skipped++
 			continue
 		}
@@ -151,6 +146,15 @@ func parseClashNodes(content string) ([]node, int, error) {
 		nodes = append(nodes, n)
 	}
 	return nodes, skipped, nil
+}
+
+func supportedClashNodeType(kind string) bool {
+	switch kind {
+	case "ss", "ssr", "vmess", "vless", "trojan", "snell", "hysteria", "hysteria2", "tuic", "anytls", "http", "socks5", "wireguard", "ssh", "mieru", "masque", "trusttunnel", "shadowquic", "sudoku", "openvpn":
+		return true
+	default:
+		return false
+	}
 }
 
 func parseLink(link string) (node, error) {

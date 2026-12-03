@@ -283,6 +283,7 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 	var nodes []node
 	var skipped int
 	deleted := settings.DeletedNodes[name]
+	edits := settings.NodeEdits[name]
 	groups := settings.NodeGroups[name]
 	excludedNames := make(map[string]bool, len(deleted))
 	for _, name := range deleted {
@@ -295,7 +296,7 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 		}
 		skipped += ignored
 		imported := i >= len(p.Sources)
-		if includedGroups == nil && (imported || len(deleted) == 0) {
+		if includedGroups == nil && len(edits) == 0 && (imported || len(deleted) == 0) {
 			nodes = append(nodes, parsed...)
 			continue
 		}
@@ -306,6 +307,14 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 			}
 			if _, removed := deleted[key]; removed && !imported {
 				continue
+			}
+			originalName := n.name()
+			n, err = edits[key].apply(n)
+			if err != nil {
+				return conversion{}, fmt.Errorf("read edited node in source %d: %w", i+1, err)
+			}
+			if originalName != n.name() {
+				excludedNames[cleanNodeName(originalName)] = true
 			}
 			if includedGroups != nil && !includedGroups[groups.groupFor(key)] {
 				excludedNames[cleanNodeName(n.name())] = true

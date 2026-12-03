@@ -14,10 +14,11 @@ import (
 )
 
 type settings struct {
-	INIURL        string                       `json:"ini_url" yaml:"ini_url,omitempty"`
-	ImportedNodes map[string][]string          `json:"imported_nodes,omitempty" yaml:"-"`
-	DeletedNodes  map[string]map[string]string `json:"deleted_nodes,omitempty" yaml:"deleted_nodes,omitempty"`
-	NodeGroups    map[string]nodeGroups        `json:"node_groups,omitempty" yaml:"-"`
+	INIURL        string                         `json:"ini_url" yaml:"ini_url,omitempty"`
+	ImportedNodes map[string][]string            `json:"imported_nodes,omitempty" yaml:"-"`
+	DeletedNodes  map[string]map[string]string   `json:"deleted_nodes,omitempty" yaml:"deleted_nodes,omitempty"`
+	NodeGroups    map[string]nodeGroups          `json:"node_groups,omitempty" yaml:"-"`
+	NodeEdits     map[string]map[string]nodeEdit `json:"node_edits,omitempty" yaml:"-"`
 
 	SubscriptionEnabled bool `json:"subscription_enabled,omitempty" yaml:"-"`
 }
@@ -54,6 +55,19 @@ func (s settings) validate() error {
 	for profile, groups := range s.NodeGroups {
 		if err := groups.validate(); err != nil {
 			return fmt.Errorf("订阅方案 %q 的节点分组无效：%w", profile, err)
+		}
+	}
+	for profile, edits := range s.NodeEdits {
+		if !profileID.MatchString(profile) {
+			return errors.New("节点编辑记录的订阅方案标识无效")
+		}
+		for key, edit := range edits {
+			if !validNodeEditKey(key) {
+				return errors.New("节点编辑记录的节点标识无效")
+			}
+			if _, err := edit.parse(); err != nil {
+				return fmt.Errorf("订阅方案 %q 的节点编辑记录无效：%w", profile, err)
+			}
 		}
 	}
 	return nil
@@ -105,6 +119,10 @@ func (a *app) changeSettings(profile string, update func(*settings) bool) error 
 	value.NodeGroups = maps.Clone(value.NodeGroups)
 	if groups, ok := value.NodeGroups[profile]; ok {
 		value.NodeGroups[profile] = nodeGroups{Names: maps.Clone(groups.Names), Assignments: maps.Clone(groups.Assignments)}
+	}
+	value.NodeEdits = maps.Clone(value.NodeEdits)
+	if edits, ok := value.NodeEdits[profile]; ok {
+		value.NodeEdits[profile] = maps.Clone(edits)
 	}
 	if !update(value) {
 		return nil

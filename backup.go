@@ -30,6 +30,7 @@ func (a *app) exportData(w http.ResponseWriter, _ *http.Request) {
 	backup.Settings.ImportedNodes = backupProfiles(backup.Settings.ImportedNodes, state.profiles)
 	backup.Settings.DeletedNodes = backupProfiles(backup.Settings.DeletedNodes, state.profiles)
 	backup.Settings.NodeGroups = backupProfiles(backup.Settings.NodeGroups, state.profiles)
+	backup.Settings.NodeEdits = backupProfiles(backup.Settings.NodeEdits, state.profiles)
 	data, err := json.MarshalIndent(backup, "", "  ")
 	if err != nil {
 		slog.Error("export subscription data", "error", err)
@@ -139,6 +140,11 @@ func (a *app) decodeBackup(reader io.Reader) (appState, error) {
 	for name := range backup.Settings.NodeGroups {
 		if _, ok := profiles[name]; !ok {
 			return appState{}, errors.New("备份中的节点分组关联了未知订阅方案。")
+		}
+	}
+	for name := range backup.Settings.NodeEdits {
+		if _, ok := profiles[name]; !ok {
+			return appState{}, errors.New("备份中的节点编辑记录关联了未知订阅方案。")
 		}
 	}
 	return state, nil

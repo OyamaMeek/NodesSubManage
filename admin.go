@@ -9,7 +9,6 @@ import (
 	"embed"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -22,8 +21,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"go.yaml.in/yaml/v3"
 )
 
 //go:embed web/admin.html web/admin.css web/admin.js web/login.html web/login.css web/login.js
@@ -46,6 +43,7 @@ type adminView struct {
 	Profiles           []adminProfile
 	Nodes              []adminNode
 	NodeCount          int
+	NodeFolders        []adminNodeFolder
 	Groups             []adminNodeGroup
 	GroupFilter        string
 	GroupUpdated       bool
@@ -54,6 +52,7 @@ type adminView struct {
 	INIURL             string
 	DefaultINIURL      string
 	Saved              bool
+	NodeUpdated        bool
 	Deleted            bool
 	Error              string
 	Restored           bool
@@ -80,6 +79,12 @@ type adminNode struct {
 	Name, Protocol, Address, DeleteToken, DetailsURL string
 	GroupID, GroupName                               string
 	CanGroup                                         bool
+	FolderID                                         int
+}
+
+type adminNodeFolder struct {
+	Name string
+	Rows []adminNode
 }
 
 type loginView struct {
@@ -124,6 +129,7 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	nodeImport := a.requireAdmin(protect.Handler(http.HandlerFunc(a.importNodes)).ServeHTTP)
 	mux.HandleFunc("GET /nodes/new", a.requireAdmin(a.showNodeImport))
 	mux.HandleFunc("GET /nodes/details/{profile}/{source}/{key}", a.requireAdmin(a.showNodeDetails))
+	mux.HandleFunc("POST /nodes/details/{profile}/{source}/{key}", a.requireAdmin(protect.Handler(http.HandlerFunc(a.editNodeDetails)).ServeHTTP))
 	mux.HandleFunc("POST /nodes/preview", nodeImport)
 	mux.HandleFunc("POST /nodes", nodeImport)
 	mux.HandleFunc("POST /nodes/delete", a.requireAdmin(protect.Handler(http.HandlerFunc(a.deleteNode)).ServeHTTP))
@@ -296,6 +302,7 @@ func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 	a.renderNodeList(w, r, http.StatusOK, adminView{
 		Profile: query.Get("profile"), GroupFilter: query.Get("group"), GroupUpdated: query.Get("group_updated") == "1",
 		Saved: query.Get("nodes_saved") == "1", Deleted: query.Get("node_deleted") == "1",
+		NodeUpdated: query.Get("node_updated") == "1",
 	})
 }
 
@@ -352,6 +359,12 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 			if view.GroupFilter != "" && groupID != view.GroupFilter {
 				continue
 			}
+			n, err = value.NodeEdits[view.Profile][key].apply(n)
+			if err != nil {
+				slog.Error("read edited node for administrator", "source", i+1, "error", err)
+				view.UnavailableSources++
+				break
+			}
 			row := adminNodeFrom(n)
 			row.DetailsURL = fmt.Sprintf("/nodes/details/%s/%d/%s", view.Profile, i, key)
 			row.DeleteToken = a.nodeDeletionToken(view.Profile, key, row.Name)
@@ -359,22 +372,66 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 			view.Nodes = append(view.Nodes, row)
 		}
 	}
+	view.NodeFolders = foldNumberedNodes(view.Nodes)
 	a.renderAdmin(w, r, state, status, view)
 }
 
-func (a *app) showNodeDetails(w http.ResponseWriter, r *http.Request) {
+func foldNumberedNodes(rows []adminNode) []adminNodeFolder {
+	type folderKey struct{ group, name string }
+	members := make(map[folderKey][]adminNode)
+	firstNumber := make(map[folderKey]string)
+	hasSiblings := make(map[folderKey]bool)
+	keys := make([]folderKey, len(rows))
+	for i, row := range rows {
+		end := strings.LastIndexAny(row.Name, "-–－")
+		if end <= 0 {
+			continue
+		}
+		number := strings.TrimLeft(row.Name[end:], "-–－")
+		if number == "" || strings.IndexFunc(number, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
+			continue
+		}
+		key := folderKey{row.GroupID, row.Name[:end]}
+		keys[i] = key
+		if len(members[key]) == 0 {
+			firstNumber[key] = number
+		}
+		hasSiblings[key] = hasSiblings[key] || number != firstNumber[key]
+		members[key] = append(members[key], row)
+	}
+	var folders []adminNodeFolder
+	for i, row := range rows {
+		key := keys[i]
+		if !hasSiblings[key] {
+			folders = append(folders, adminNodeFolder{Rows: []adminNode{row}})
+			continue
+		}
+		children := members[key]
+		if len(children) == 0 {
+			continue
+		}
+		for j := range children {
+			children[j].FolderID = len(folders) + 1
+		}
+		folders = append(folders, adminNodeFolder{Name: key.name, Rows: children})
+		delete(members, key)
+	}
+	return folders
+}
+
+func (a *app) loadAdminNode(w http.ResponseWriter, r *http.Request) (settings, node, bool) {
 	profile, key := r.PathValue("profile"), r.PathValue("key")
 	state, err := a.readState()
 	p, ok := state.profiles[profile]
 	index, indexErr := strconv.Atoi(r.PathValue("source"))
 	if !ok || indexErr != nil || index < 0 {
 		http.NotFound(w, r)
-		return
+		return settings{}, node{}, false
 	}
 	if err != nil {
 		slog.Error("read settings for node details", "error", err)
-		http.Error(w, "unable to read node settings", http.StatusInternalServerError)
-		return
+		http.Error(w, "无法读取节点设置。", http.StatusInternalServerError)
+		return settings{}, node{}, false
 	}
 	value := state.config.Settings
 	sources := value.withImportedSources(profile, p.Sources)
@@ -382,51 +439,29 @@ func (a *app) showNodeDetails(w http.ResponseWriter, r *http.Request) {
 	_, removed := value.DeletedNodes[profile][key]
 	if index >= len(sources) || (removed && !imported) {
 		http.NotFound(w, r)
-		return
+		return settings{}, node{}, false
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	source := sources[index]
 	nodes, _, err := a.loadSourceNodes(ctx, source, index)
 	if err != nil {
-		http.Error(w, "unable to read node source", http.StatusBadGateway)
-		return
+		http.Error(w, "无法读取节点来源。", http.StatusBadGateway)
+		return settings{}, node{}, false
 	}
 	for _, n := range nodes {
 		nodeKey, err := nodeStateKey(source, n, imported)
 		if err != nil {
 			slog.Error("identify node for administrator", "source", index+1, "error", err)
-			http.Error(w, "unable to identify node", http.StatusInternalServerError)
-			return
+			http.Error(w, "无法识别节点。", http.StatusInternalServerError)
+			return settings{}, node{}, false
 		}
 		if nodeKey == key {
-			writeAdminNodeDetails(w, n)
-			return
+			return value, n, true
 		}
 	}
 	http.NotFound(w, r)
-}
-
-func writeAdminNodeDetails(w http.ResponseWriter, n node) {
-	var details struct {
-		Format string `json:"format"`
-		Config string `json:"config"`
-	}
-	if len(n.surgeFields) > 0 {
-		details.Format = "Surge"
-		details.Config = n.name() + " = " + strings.Join(n.surgeFields, ", ")
-	} else {
-		config, err := yaml.Marshal(n.values)
-		if err != nil {
-			slog.Error("render administrator node configuration", "error", err)
-			http.Error(w, "unable to display node configuration", http.StatusInternalServerError)
-			return
-		}
-		details.Format = "YAML"
-		details.Config = strings.TrimSuffix(string(config), "\n")
-	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(details)
+	return settings{}, node{}, false
 }
 
 func (a *app) showAdminSettings(w http.ResponseWriter, r *http.Request) {
@@ -687,6 +722,10 @@ func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
 		}
 		saved.DeletedNodes[profile][key] = cleanNodeName(name)
 		delete(saved.NodeGroups[profile].Assignments, key)
+		delete(saved.NodeEdits[profile], key)
+		if len(saved.NodeEdits[profile]) == 0 {
+			delete(saved.NodeEdits, profile)
+		}
 		return true
 	}); err != nil {
 		if errors.Is(err, errProfileChanged) {

@@ -67,13 +67,29 @@ if (exportGroups) {
   updateDownload();
 }
 
+for (const button of document.querySelectorAll(".node-folder-trigger")) {
+  const members = document.querySelectorAll(`[data-folder-member="${button.dataset.folderId}"]`);
+  button.addEventListener("click", () => {
+    const expanded = button.getAttribute("aria-expanded") === "false";
+    button.setAttribute("aria-expanded", String(expanded));
+    for (const row of members) {
+      row.hidden = !expanded;
+    }
+  });
+}
+
 const detailsDialog = document.querySelector("#node-details-dialog");
 if (detailsDialog) {
   const title = detailsDialog.querySelector("#node-details-title");
   const status = detailsDialog.querySelector("#node-details-status");
-  const panel = detailsDialog.querySelector(".node-config");
-  const config = panel.querySelector("code");
+  const error = detailsDialog.querySelector("#node-details-error");
+  const form = detailsDialog.querySelector("form");
+  const config = form.elements.config;
+  const revision = form.elements.revision;
+  const save = form.querySelector("button[type=submit]");
+  const close = form.querySelector("[data-details-close]");
   let pending;
+  let saving = false;
 
   for (const trigger of document.querySelectorAll(".node-details-trigger")) {
     trigger.closest("tr").addEventListener("click", async (event) => {
@@ -85,22 +101,27 @@ if (detailsDialog) {
       pending = request;
       title.textContent = trigger.textContent;
       status.textContent = "正在读取节点配置…";
-      config.textContent = "";
-      panel.hidden = true;
+      error.hidden = true;
+      config.value = "";
+      config.hidden = true;
+      save.disabled = true;
+      form.action = trigger.dataset.nodeDetailsUrl;
       trigger.focus({ preventScroll: true });
       detailsDialog.showModal();
 
       try {
-        const response = await fetch(trigger.dataset.nodeDetailsUrl, { signal: request.signal });
+        const response = await fetch(form.action, { signal: request.signal });
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
         const details = await response.json();
         if (!request.signal.aborted && detailsDialog.open) {
           status.textContent = `${details.format} 配置`;
-          config.textContent = details.config;
-          panel.hidden = false;
-          panel.scrollTop = 0;
+          config.value = details.config;
+          revision.value = details.revision;
+          config.hidden = false;
+          config.scrollTop = 0;
+          save.disabled = false;
         }
       } catch {
         if (!request.signal.aborted && detailsDialog.open) {
@@ -110,8 +131,56 @@ if (detailsDialog) {
     });
   }
 
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (save.disabled) {
+      return;
+    }
+    saving = true;
+    save.disabled = true;
+    close.disabled = true;
+    config.readOnly = true;
+    error.hidden = true;
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        body: new URLSearchParams(new FormData(form)),
+      });
+      if (response.status === 204) {
+        const location = new URL(window.location.href);
+        for (const notice of ["nodes_saved", "node_deleted", "group_updated"]) {
+          location.searchParams.delete(notice);
+        }
+        location.searchParams.set("node_updated", "1");
+        location.hash = "nodes";
+        if (location.search === window.location.search) {
+          window.location.reload();
+        } else {
+          window.location.assign(location);
+        }
+        return;
+      }
+      error.textContent = [400, 409].includes(response.status)
+        ? await response.text()
+        : "无法保存节点配置，请重新打开详情后再试。";
+    } catch {
+      error.textContent = "无法连接服务，请重试。";
+    }
+    error.hidden = false;
+    saving = false;
+    save.disabled = false;
+    close.disabled = false;
+    config.readOnly = false;
+  });
+
+  close.addEventListener("click", () => detailsDialog.close());
+  detailsDialog.addEventListener("cancel", (event) => {
+    if (saving) {
+      event.preventDefault();
+    }
+  });
   detailsDialog.addEventListener("click", (event) => {
-    if (event.target === detailsDialog) {
+    if (event.target === detailsDialog && !saving) {
       detailsDialog.close();
     }
   });
@@ -119,8 +188,9 @@ if (detailsDialog) {
   detailsDialog.addEventListener("close", () => {
     if (!detailsDialog.open) {
       pending?.abort();
-      config.textContent = "";
-      panel.hidden = true;
+      config.value = "";
+      revision.value = "";
+      config.hidden = true;
     }
   });
 }
