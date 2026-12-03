@@ -669,10 +669,12 @@
 - **实际实现的功能与改动**：
   - 管理页链接和附件名使用 `index.html`。Clash 配置正文和响应媒体类型使用 YAML，旧下载链接可继续使用。
   - 回归测试复现旧链接名称并通过修复后检查。全量 Go 测试、`go vet`、Linux amd64 构建通过。Chromium 实际保存 `index.html` 和 `261203.conf`，Mihomo 直接通过 `index.html` 的配置检查。
+  - GitHub Actions 的竞态测试、Linux 安装及更新检查通过，`v0.0.13` 发布包通过 SHA-256 校验。
+  - AK 公网服务健康。SSH 在握手前关闭，面板更新等待管理员登录，部署待完成。
 
 - **涉及文件**：
   - `admin.go`、`web/admin.html`、`admin_test.go`、`node_groups_test.go`、`README.md`。
 
-- **Git 提交**：待提交
+- **Git 提交**：`94fedf4cd1d84e07f63ef8f49870979252c55a6d fix: name Clash download index.html`
 
 ---

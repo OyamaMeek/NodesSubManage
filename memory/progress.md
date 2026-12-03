@@ -203,3 +203,11 @@
 - [x] 从当前远端 `main` 的独立检出推送 `6e56f4d`。GitHub Actions `47116662214` 通过，发布 `v0.0.12`。
 - [x] AK 的 Mihomo 使用正式发布包导出的 `🇯🇵 JP-Sakura` 发起真实请求，返回 HTTP 204。Surge 验证覆盖配置解析。
 - [x] AK 安装和运行文件的 SHA-256 为 `4c5f4f059a86f224b8d61ea108498358e52523dd751b539c4ab2bfaa2810bce3`。回环和公网 HTTPS 健康、管理鉴权、订阅开关及生产配置校验通过。回退程序为 `/root/nodesub-deploy-export.3h0k7b/nodesub-previous`。
+
+## Clash 附件名使用 index.html
+
+- [x] 用户确认 `index.html` 是期望的 Clash 配置文件名。
+- [x] 全量 Go 测试、`go vet` 和 Linux amd64 构建通过。Chromium 实际保存 `index.html`，Mihomo 从该文件校验 YAML。旧 Clash 下载路径的附件名已由管理 HTTP 测试覆盖。
+- [x] 提交 `94fedf4` 已推送到 `main`。GitHub Actions `47119249958` 通过，`v0.0.13` 发布包校验通过。
+- [ ] 使用正式设置副本验证并部署到 AK。
+- AK 公网健康正常。SSH 在握手前关闭，面板更新页面等待管理员登录。最后一次通过 SSH 核对的运行版本为 `v0.0.12`。
