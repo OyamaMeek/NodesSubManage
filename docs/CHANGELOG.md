@@ -648,11 +648,14 @@
   - 管理页从带扩展名的路径下载 Clash 的 `index.yaml` 和按台北日期命名的 Surge 配置。
   - 两种导出为可识别的名称添加国旗，保留源节点、已有国旗及策略匹配，并改写显式策略引用。
   - Chrome 型指纹的 VLESS REALITY 采用 Surge 的默认握手，使用 Mac 6.12 支持的配置参数。
-  - Go 全量测试、`go vet`、Chromium 实际下载和 Linux amd64 构建通过。AK 上以正式设置副本导出的两种配置分别通过 Mihomo 和 Surge Mac CLI 校验。
+  - Go 全量测试、竞态测试、`go vet`、Chromium 实际下载和 Linux amd64 构建通过。AK 上以正式设置副本导出的两种配置分别通过 Mihomo 和 Surge Mac CLI 校验。
+  - AK 的 Mihomo 实例使用导出的 `🇯🇵 JP-Sakura` 发起真实请求，返回 HTTP 204。Surge 验证覆盖配置解析。
+  - 21:40 在 AK 部署 GitHub 正式版 `v0.0.12`。安装文件与运行进程匹配正式包 SHA-256，公网 HTTPS 与回环健康检查通过，生产配置及凭据校验值一致。已认证下载在使用正式设置副本的 AK 隔离实例验证。
+  - AK 回退程序位于 `/root/nodesub-deploy-export.3h0k7b/nodesub-previous`。
 
 - **涉及文件**：
   - `admin.go`、`surge.go`、`export.go`、`node_flags.go`、`web/admin.html`、相应测试和 `README.md`。
 
-- **Git 提交**：待提交
+- **Git 提交**：`6e56f4d2764064bfa159a4e4d387ac819f5fa7bb fix: correct client exports and decorate node names`
 
 ---

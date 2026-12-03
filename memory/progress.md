@@ -194,3 +194,12 @@
 
 - [x] 通过管理 HTTP 测试复现分号插件参数导致的 HTTP 400。
 - [x] 修复共用解析器。管理 HTTP 测试通过批量预览、保存、重新加载及两种导出，Mihomo 通过生成配置检查。
+
+## 配置下载、节点国旗与 Surge VLESS
+
+- [x] 确认 AK 原运行版本为 `v0.0.10`，生产 Surge 导出与截图中的 `JP-Sakura` 使用相同的 REALITY 参数。
+- [x] 定向回归测试先复现失败，再通过。全量 Go 测试、竞态测试、`go vet` 与 Linux amd64 构建通过。
+- [x] Chromium 实际保存 `index.yaml` 和 `261203.conf`。AK 使用正式设置副本的隔离实例完成已认证下载，两种配置分别通过 Mihomo 与 Surge Mac 6.12 CLI 校验。
+- [x] 从当前远端 `main` 的独立检出推送 `6e56f4d`。GitHub Actions `47116662214` 通过，发布 `v0.0.12`。
+- [x] AK 的 Mihomo 使用正式发布包导出的 `🇯🇵 JP-Sakura` 发起真实请求，返回 HTTP 204。Surge 验证覆盖配置解析。
+- [x] AK 安装和运行文件的 SHA-256 为 `4c5f4f059a86f224b8d61ea108498358e52523dd751b539c4ab2bfaa2810bce3`。回环和公网 HTTPS 健康、管理鉴权、订阅开关及生产配置校验通过。回退程序为 `/root/nodesub-deploy-export.3h0k7b/nodesub-previous`。
