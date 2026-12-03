@@ -599,6 +599,6 @@
 - **涉及文件**：
   - `docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`ba8ef71bacbb02b95e344adf4833307999b254ca docs(deploy): record node details rollout`
 
 ---
