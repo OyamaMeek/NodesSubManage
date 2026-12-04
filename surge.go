@@ -176,7 +176,7 @@ func surgeProxy(n node) (string, error) {
 	return strings.Join(parts, ", "), nil
 }
 
-func rewriteSurgeProxyChain(proxy string, groupNames map[string]bool, nodeNames map[string]string) (string, error) {
+func rewriteSurgeProxyChain(proxy string, policyNames map[string]string) (string, error) {
 	if !strings.Contains(strings.ToLower(proxy), "underlying-proxy") {
 		return proxy, nil
 	}
@@ -190,14 +190,19 @@ func rewriteSurgeProxyChain(proxy string, groupNames map[string]bool, nodeNames 
 			continue
 		}
 		dialer := unquoteSurge(strings.TrimSpace(value))
-		if name := nodeNames[dialer]; name != "" && name != dialer && !groupNames[dialer] && !builtinPolicy(dialer) {
-			value, err := quoteSurge(name)
-			if err != nil {
-				return "", err
-			}
-			fields[i+3] = "underlying-proxy=" + value
-			return strings.Join(fields, ", "), nil
+		name := policyNames[dialer]
+		switch name {
+		case "DIRECT":
+			return strings.Join(slices.Delete(fields, i+3, i+4), ", "), nil
+		case "", dialer:
+			return proxy, nil
 		}
+		value, err := quoteSurge(name)
+		if err != nil {
+			return "", err
+		}
+		fields[i+3] = "underlying-proxy=" + value
+		return strings.Join(fields, ", "), nil
 	}
 	return proxy, nil
 }

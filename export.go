@@ -99,7 +99,7 @@ func (r routing) render(ctx context.Context, target string, input []node, skippe
 	if len(nodes) == 0 {
 		return conversion{}, fmt.Errorf("no nodes can be exported to %s (%d skipped)", target, skipped)
 	}
-	nodeNames := make(map[string]string, len(nodes))
+	policyNames := make(map[string]string, len(nodes))
 	usedNames := make(map[string]bool, len(nodes))
 	for _, n := range nodes {
 		original := n.name()
@@ -108,56 +108,75 @@ func (r routing) render(ctx context.Context, target string, input []node, skippe
 		for i := 2; groupNames[name] || usedNames[name] || (name != original && originalNodeNames[name]); i++ {
 			name = fmt.Sprintf("%s (%d)", baseName, i)
 		}
-		nodeNames[original], nodeNames[name] = name, name
+		policyNames[original], policyNames[name] = name, name
 		usedNames[name] = true
 	}
-	groups, err := resolveGroups(ctx, r.groups, nodes, groupNames, excluded, nodeNames)
+	groups, err := resolveGroups(ctx, r.groups, nodes, groupNames, excluded, policyNames)
 	if err != nil {
 		return conversion{}, err
 	}
+	groups = slices.DeleteFunc(groups, func(g resolvedGroup) bool {
+		if len(g.names) != 0 {
+			return false
+		}
+		delete(groupNames, g.name)
+		policyNames[g.name] = "DIRECT"
+		return true
+	})
+	defaultPolicy := r.groups[0].name
+	if !groupNames[defaultPolicy] {
+		defaultPolicy = "DIRECT"
+	}
 	for i, n := range nodes {
-		name := nodeNames[n.name()]
+		name := policyNames[n.name()]
 		n.values["name"] = name
 		if target == "surge" {
-			proxy, err := rewriteSurgeProxyChain(surgeLines[i], groupNames, nodeNames)
+			proxy, err := rewriteSurgeProxyChain(surgeLines[i], policyNames)
 			if err != nil {
 				return conversion{}, err
 			}
 			surgeLines[i] = name + " = " + proxy
-		} else if dialer := stringValue(n.values["dialer-proxy"]); !groupNames[dialer] && !builtinPolicy(dialer) && nodeNames[dialer] != "" {
-			n.values["dialer-proxy"] = nodeNames[dialer]
+		} else {
+			dialer := stringValue(n.values["dialer-proxy"])
+			switch name := policyNames[dialer]; name {
+			case "DIRECT":
+				delete(n.values, "dialer-proxy")
+			case "", dialer:
+			default:
+				n.values["dialer-proxy"] = name
+			}
 		}
 	}
 	if target == "surge" {
 		if r.surgeBase != "" {
-			data, skippedRules, err := renderSurgeWithBase(r, surgeLines, groups, groupNames, deletedNames, nodeNames)
+			data, skippedRules, err := renderSurgeWithBase(r, surgeLines, groups, defaultPolicy, groupNames, deletedNames, policyNames)
 			if err != nil {
 				return conversion{}, err
 			}
 			return conversion{data: data, skippedNodes: skipped, skippedRules: skippedRules}, nil
 		}
-		rules, skippedRules, err := renderRules(r.rules, groups[0].name, target, groupNames, deletedNames, nodeNames, true)
+		rules, skippedRules, err := renderRules(r.rules, defaultPolicy, target, groupNames, deletedNames, policyNames, true)
 		if err != nil {
 			return conversion{}, err
 		}
 		return conversion{data: renderSurge(surgeLines, groups, rules), skippedNodes: skipped, skippedRules: skippedRules}, nil
 	}
 	if r.clashBase != "" {
-		data, skippedRules, err := renderClashWithBase(r, nodes, groups, groupNames, deletedNames, nodeNames)
+		data, skippedRules, err := renderClashWithBase(r, nodes, groups, defaultPolicy, groupNames, deletedNames, policyNames)
 		if err != nil {
 			return conversion{}, err
 		}
 		return conversion{data: data, skippedNodes: skipped, skippedRules: skippedRules}, nil
 	}
 	if !r.enableRuleGen && r.surgeBase != "" {
-		providers, rules, skippedRules, err := convertSurgeBaseRulesToClash(r.surgeBase, r.surgeBaseOrigin, groups[0].name, groupNames, deletedNames, nodeNames)
+		providers, rules, skippedRules, err := convertSurgeBaseRulesToClash(r.surgeBase, r.surgeBaseOrigin, defaultPolicy, groupNames, deletedNames, policyNames)
 		if err != nil {
 			return conversion{}, err
 		}
 		data, err := renderClash(nodes, groups, providers, rules)
 		return conversion{data: data, skippedNodes: skipped, skippedRules: skippedRules}, err
 	}
-	rules, skippedRules, err := renderRules(r.rules, groups[0].name, target, groupNames, deletedNames, nodeNames, true)
+	rules, skippedRules, err := renderRules(r.rules, defaultPolicy, target, groupNames, deletedNames, policyNames, true)
 	if err != nil {
 		return conversion{}, err
 	}
@@ -203,9 +222,6 @@ func resolveGroups(ctx context.Context, groups []proxyGroup, nodes []node, group
 				}
 			}
 		}
-		if len(names) == 0 {
-			add("DIRECT")
-		}
 		resolved = append(resolved, resolvedGroup{proxyGroup: g, names: names})
 	}
 	visiting, visited := make([]bool, len(resolved)), make([]bool, len(resolved))
@@ -218,13 +234,20 @@ func resolveGroups(ctx context.Context, groups []proxyGroup, nodes []node, group
 			return fmt.Errorf("policy group cycle at %q", resolved[i].name)
 		}
 		visiting[i] = true
-		for _, name := range resolved[i].names {
+		g := &resolved[i]
+		retained := g.names[:0]
+		for _, name := range g.names {
 			if next, ok := index[name]; ok {
 				if err := visit(next); err != nil {
 					return err
 				}
+				if len(resolved[next].names) == 0 {
+					continue
+				}
 			}
+			retained = append(retained, name)
 		}
+		g.names = retained
 		visiting[i], visited[i] = false, true
 		return nil
 	}
@@ -339,7 +362,7 @@ func clashProxyGroups(groups []resolvedGroup) []map[string]any {
 	return out
 }
 
-func renderClashWithBase(r routing, nodes []node, groups []resolvedGroup, groupNames, deletedNames map[string]bool, nodeNames map[string]string) ([]byte, int, error) {
+func renderClashWithBase(r routing, nodes []node, groups []resolvedGroup, defaultPolicy string, groupNames, deletedNames map[string]bool, nodeNames map[string]string) ([]byte, int, error) {
 	var doc yaml.Node
 	if err := yaml.Unmarshal([]byte(r.clashBase), &doc); err != nil {
 		return nil, 0, fmt.Errorf("parse clash_rule_base YAML: %w", err)
@@ -382,10 +405,10 @@ func renderClashWithBase(r routing, nodes []node, groups []resolvedGroup, groupN
 		}
 		finalRules = rewritten
 		if len(finalRules) == 0 {
-			finalRules = []string{"MATCH," + groups[0].name}
+			finalRules = []string{"MATCH," + defaultPolicy}
 		}
 	} else if r.overwriteRules {
-		generated, s, err := renderRules(r.rules, groups[0].name, "clash", groupNames, deletedNames, nodeNames, true)
+		generated, s, err := renderRules(r.rules, defaultPolicy, "clash", groupNames, deletedNames, nodeNames, true)
 		if err != nil {
 			return nil, s, err
 		}
@@ -399,10 +422,10 @@ func renderClashWithBase(r routing, nodes []node, groups []resolvedGroup, groupN
 		if len(r.rules) == 0 {
 			finalRules = rewritten
 			if len(finalRules) == 0 {
-				finalRules = []string{"MATCH," + groups[0].name}
+				finalRules = []string{"MATCH," + defaultPolicy}
 			}
 		} else {
-			generated, s, err := renderRules(r.rules, groups[0].name, "clash", groupNames, deletedNames, nodeNames, !hasCatchAll)
+			generated, s, err := renderRules(r.rules, defaultPolicy, "clash", groupNames, deletedNames, nodeNames, !hasCatchAll)
 			if err != nil {
 				return nil, s, err
 			}
@@ -560,7 +583,7 @@ func formatSurgeGroups(groups []resolvedGroup) []string {
 	return lines
 }
 
-func renderSurgeWithBase(r routing, proxies []string, groups []resolvedGroup, groupNames, deletedNames map[string]bool, nodeNames map[string]string) ([]byte, int, error) {
+func renderSurgeWithBase(r routing, proxies []string, groups []resolvedGroup, defaultPolicy string, groupNames, deletedNames map[string]bool, nodeNames map[string]string) ([]byte, int, error) {
 	preamble, sections := parseSurgeSections(r.surgeBase)
 	groupLines := formatSurgeGroups(groups)
 
@@ -604,10 +627,10 @@ func renderSurgeWithBase(r routing, proxies []string, groups []resolvedGroup, gr
 		}
 		finalRuleLines = processed
 		if active == 0 {
-			finalRuleLines = append(finalRuleLines, "FINAL,"+groups[0].name)
+			finalRuleLines = append(finalRuleLines, "FINAL,"+defaultPolicy)
 		}
 	} else if r.overwriteRules {
-		generated, s, err := renderRules(r.rules, groups[0].name, "surge", groupNames, deletedNames, nodeNames, true)
+		generated, s, err := renderRules(r.rules, defaultPolicy, "surge", groupNames, deletedNames, nodeNames, true)
 		if err != nil {
 			return nil, s, err
 		}
@@ -620,10 +643,10 @@ func renderSurgeWithBase(r routing, proxies []string, groups []resolvedGroup, gr
 		if len(r.rules) == 0 {
 			finalRuleLines = processed
 			if active == 0 {
-				finalRuleLines = append(finalRuleLines, "FINAL,"+groups[0].name)
+				finalRuleLines = append(finalRuleLines, "FINAL,"+defaultPolicy)
 			}
 		} else {
-			generated, s, err := renderRules(r.rules, groups[0].name, "surge", groupNames, deletedNames, nodeNames, !hasCatchAll)
+			generated, s, err := renderRules(r.rules, defaultPolicy, "surge", groupNames, deletedNames, nodeNames, !hasCatchAll)
 			if err != nil {
 				return nil, s, err
 			}

@@ -678,3 +678,20 @@
 - **Git 提交**：`94fedf4cd1d84e07f63ef8f49870979252c55a6d fix: name Clash download index.html`
 
 ---
+
+## [2026-12-04 09:47] 隐藏无节点的策略组
+
+- **需求/问题描述**：
+  > 自动隐藏没有节点的地区策略组。
+
+- **实际实现的功能与改动**：
+  - Surge 和 Clash 导出省略没有可用成员的策略组，并从其他策略组的选项中移除相关引用。
+  - 直接引用空组的规则继续走 `DIRECT`，节点链式代理省略指向空组的前置代理。地区重新有可用节点后自动恢复。
+  - 全量 Go 测试、`go vet`、本机与 Linux amd64 构建通过。CLI 回归测试覆盖 INI 生成规则、两种底板、客户端兼容性及地区恢复。只含 JP 地区与无匹配地区的配置均通过 Surge CLI 和 Mihomo 校验。
+
+- **涉及文件**：
+  - `export.go`、`surge.go`、`export_groups_test.go`、`docs/CHANGELOG.md`。
+
+- **Git 提交**：待提交。
+
+---
