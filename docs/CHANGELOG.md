@@ -721,10 +721,11 @@
 - **实际实现的功能与改动**
   - 从「操作 → 分组」打开分组弹窗。退出弹窗后焦点回到该行的「操作」按钮。
   - 发布检出通过 Go 全量测试、`go vet`、本机构建、JavaScript 语法检查和 Chromium 交互验证。
+  - GitHub Actions `47276019785` 通过并发布 `v0.0.16`。HK-AK 使用正式设置副本验证分组保存、文件夹和 Clash、Surge 下载后完成升级。切换后的服务健康、访问控制和配置完整性检查通过。
 
 - **涉及文件**
   - `web/admin.html`、`web/admin.js`、`web/admin.css`、`node_folders_test.go`、`README.md`、`docs/CHANGELOG.md`
 
-- **Git 提交** 待提交。
+- **Git 提交** `e46366329b9506e010a2fe238edc539107f5c11a fix(admin): move grouping into node actions`。
 
 ---
