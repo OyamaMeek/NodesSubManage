@@ -712,3 +712,19 @@
 - **Git 提交**：`de1e2a8fdcc44dd07c272eab375f07c03d1a0f59 feat(admin): add editable node folders and row actions`
 
 ---
+
+## [2026-12-04 13:43] 将分组移入节点操作菜单
+
+- **需求/问题描述**
+  > 在节点行的「操作」菜单中提供「分组」入口。
+
+- **实际实现的功能与改动**
+  - 从「操作 → 分组」打开分组弹窗。退出弹窗后焦点回到该行的「操作」按钮。
+  - 发布检出通过 Go 全量测试、`go vet`、本机构建、JavaScript 语法检查和 Chromium 交互验证。
+
+- **涉及文件**
+  - `web/admin.html`、`web/admin.js`、`web/admin.css`、`node_folders_test.go`、`README.md`、`docs/CHANGELOG.md`
+
+- **Git 提交** 待提交。
+
+---

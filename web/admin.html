@@ -183,7 +183,7 @@
               <input type="hidden" name="node_token">
               <input type="hidden" name="filter" value="{{.GroupFilter}}">
               <div class="dialog-body field">
-                <h2 id="node-group-title">移动节点</h2>
+                <h2 id="node-group-title">节点分组</h2>
                 <label for="destination-group" id="destination-group-label"></label>
                 <select id="destination-group" name="group" autofocus>
                   <option value="default">default</option>
@@ -569,13 +569,13 @@
   <td class="node-address"><code>{{.Address}}</code></td>
   <td class="node-group-cell">{{.GroupName}}</td>
   <td class="node-actions-cell">
-    {{if .CanGroup}}<button class="button compact" type="button" aria-label="移动 {{.Name}} 到分组" aria-haspopup="dialog" aria-controls="node-group-dialog" data-group-token="{{.DeleteToken}}" data-current-group="{{.GroupID}}" data-node-name="{{.Name}}">移动</button>{{end}}
     <details class="node-actions-menu">
       <summary class="button compact" aria-label="操作 {{.Name}}">
         <span>操作</span>
         <span class="chevron" aria-hidden="true"></span>
       </summary>
       <div class="node-actions-popover" role="menu">
+        {{if .CanGroup}}<button class="node-action-item" type="button" role="menuitem" aria-label="设置 {{.Name}} 的分组" aria-haspopup="dialog" aria-controls="node-group-dialog" data-group-token="{{.DeleteToken}}" data-current-group="{{.GroupID}}" data-node-name="{{.Name}}">分组</button>{{end}}
         <button class="node-action-item" type="button" role="menuitem" aria-label="修改 {{.Name}} 所属文件夹" aria-haspopup="dialog" aria-controls="node-folder-dialog" data-folder-token="{{.DeleteToken}}" data-current-folder="{{.FolderValue}}" data-auto-folder="{{.AutoFolder}}" data-node-name="{{.Name}}">文件夹</button>
         <button class="node-action-item danger" type="button" role="menuitem" aria-label="删除 {{.Name}}" aria-haspopup="dialog" aria-controls="node-delete-dialog" data-delete-token="{{.DeleteToken}}" data-node-name="{{.Name}}">删除</button>
       </div>

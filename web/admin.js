@@ -375,13 +375,17 @@ if (groupDialog) {
   const groupLabel = groupDialog.querySelector("#destination-group-label");
   const groupSelect = groupDialog.querySelector("#destination-group");
   const nodeToken = groupDialog.querySelector("input[name=node_token]");
+  let lastTrigger = null;
 
   for (const button of document.querySelectorAll("[data-group-token]")) {
     button.addEventListener("click", () => {
+      const menu = button.closest(".node-actions-menu");
+      lastTrigger = menu.querySelector("summary");
+      menu.open = false;
+      resetActionMenu(menu);
       groupLabel.textContent = button.dataset.nodeName;
       groupSelect.value = button.dataset.currentGroup;
       nodeToken.value = button.dataset.groupToken;
-      button.focus({ preventScroll: true });
       groupDialog.showModal();
     });
   }
@@ -391,6 +395,9 @@ if (groupDialog) {
     if (event.target === groupDialog) {
       groupDialog.close();
     }
+  });
+  groupDialog.addEventListener("close", () => {
+    lastTrigger?.focus();
   });
 }
 

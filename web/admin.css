@@ -685,10 +685,6 @@ button:disabled {
   white-space: nowrap;
 }
 
-.node-actions-cell > :not(:first-child) {
-  margin-inline-start: 6px;
-}
-
 .node-actions-menu {
   position: relative;
   display: inline-block;

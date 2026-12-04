@@ -450,6 +450,11 @@ func TestAdminNodeRowActionsMenu(t *testing.T) {
 	dir, config := nodeFolderTestConfig(t, "Standalone", "JP-Sakura-1", "JP-Sakura-2")
 	server := startNodeFolderTestServer(t, writeFixture(t, dir, "profiles.yaml", config))
 	_, page := requestNodeFolderTest(t, server, "GET", "/", nil, http.StatusOK)
+	if strings.Contains(page, `data-group-token="`) {
+		t.Fatal("group action appeared with no custom groups")
+	}
+	requestNodeFolderTest(t, server, "POST", "/nodes/groups", url.Values{"profile": {"demo"}, "operation": {"create"}, "name": {"实验"}}, http.StatusSeeOther)
+	_, page = requestNodeFolderTest(t, server, "GET", "/", nil, http.StatusOK)
 	for _, name := range []string{"Standalone", "JP-Sakura-1", "JP-Sakura-2"} {
 		row := nodeFolderTestRow(t, page, name)
 		_, cell, hasCell := strings.Cut(row, `<td class="node-actions-cell">`)
@@ -461,6 +466,13 @@ func TestAdminNodeRowActionsMenu(t *testing.T) {
 		menu, afterMenu, hasMenuEnd := strings.Cut(rest, "</details>")
 		if !hasMenu || !hasMenuEnd {
 			t.Fatalf("%s is missing the unified actions menu", name)
+		}
+		if strings.Contains(beforeMenu+afterMenu, `data-group-token="`) {
+			t.Fatalf("%s still renders the group action outside the actions menu", name)
+		}
+		if !strings.Contains(menu, `aria-controls="node-group-dialog"`) ||
+			!strings.Contains(menu, `data-group-token="`) || !strings.Contains(menu, `>分组</button>`) {
+			t.Fatalf("%s actions menu is missing the 分组 action", name)
 		}
 		if strings.Contains(beforeMenu, "data-folder-token=") || strings.Contains(beforeMenu, "data-delete-token=") ||
 			strings.Contains(afterMenu, "data-folder-token=") || strings.Contains(afterMenu, "data-delete-token=") {
