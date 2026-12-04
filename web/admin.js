@@ -64,8 +64,63 @@ for (const button of document.querySelectorAll("[data-copy]")) {
 }
 
 const exportMenu = document.querySelector(".export-menu");
+const actionMenus = [...document.querySelectorAll(".node-actions-menu")];
+
+const resetActionMenu = (menu) => {
+  const popover = menu.querySelector(".node-actions-popover");
+  if (!popover) {
+    return;
+  }
+  popover.classList.remove("is-floating");
+  popover.style.left = "";
+  popover.style.top = "";
+};
+
+const closeActionMenus = (except = null) => {
+  for (const menu of actionMenus) {
+    if (menu !== except && menu.open) {
+      menu.open = false;
+      resetActionMenu(menu);
+    }
+  }
+};
+
+const placeActionMenu = (menu) => {
+  const summary = menu.querySelector("summary");
+  const popover = menu.querySelector(".node-actions-popover");
+  if (!summary || !popover) {
+    return;
+  }
+  popover.classList.add("is-floating");
+  popover.style.left = "0px";
+  popover.style.top = "0px";
+  const base = popover.getBoundingClientRect();
+  const trigger = summary.getBoundingClientRect();
+  const width = popover.offsetWidth;
+  const height = popover.offsetHeight;
+  const margin = 8;
+  let left = trigger.right - width;
+  if (left < margin) {
+    left = margin;
+  }
+  if (left + width > window.innerWidth - margin) {
+    left = Math.max(margin, window.innerWidth - margin - width);
+  }
+  let top = trigger.bottom + 6;
+  if (top + height > window.innerHeight - margin && trigger.top - 6 - height >= margin) {
+    top = trigger.top - 6 - height;
+  }
+  popover.style.left = `${Math.round(left - base.left)}px`;
+  popover.style.top = `${Math.round(top - base.top)}px`;
+};
+
 if (exportMenu) {
   const summary = exportMenu.querySelector("summary");
+  exportMenu.addEventListener("toggle", () => {
+    if (exportMenu.open) {
+      closeActionMenus();
+    }
+  });
   document.addEventListener("click", (event) => {
     if (exportMenu.open && !exportMenu.contains(event.target)) {
       exportMenu.open = false;
@@ -79,6 +134,50 @@ if (exportMenu) {
       }
     }
   });
+}
+
+if (actionMenus.length > 0) {
+  for (const menu of actionMenus) {
+    menu.addEventListener("toggle", () => {
+      if (menu.open) {
+        closeActionMenus(menu);
+        if (exportMenu && exportMenu.open) {
+          exportMenu.open = false;
+        }
+        placeActionMenu(menu);
+      } else {
+        resetActionMenu(menu);
+      }
+    });
+  }
+  document.addEventListener("click", (event) => {
+    for (const menu of actionMenus) {
+      if (menu.open && !menu.contains(event.target)) {
+        menu.open = false;
+        resetActionMenu(menu);
+      }
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") {
+      return;
+    }
+    const openMenu = actionMenus.find((menu) => menu.open);
+    if (!openMenu) {
+      return;
+    }
+    openMenu.open = false;
+    resetActionMenu(openMenu);
+    const summary = openMenu.querySelector("summary");
+    if (summary) {
+      summary.focus();
+    }
+  });
+  window.addEventListener("resize", () => closeActionMenus());
+  window.addEventListener("scroll", () => closeActionMenus(), { passive: true });
+  for (const scroller of document.querySelectorAll(".table-scroll")) {
+    scroller.addEventListener("scroll", () => closeActionMenus(), { passive: true });
+  }
 }
 
 const exportGroups = document.querySelector(".export-groups");
@@ -97,6 +196,9 @@ for (const button of document.querySelectorAll(".node-folder-trigger")) {
   const members = document.querySelectorAll(`[data-folder-member="${button.dataset.folderId}"]`);
   button.addEventListener("click", () => {
     const expanded = button.getAttribute("aria-expanded") === "false";
+    if (!expanded) {
+      closeActionMenus();
+    }
     button.setAttribute("aria-expanded", String(expanded));
     for (const row of members) {
       row.hidden = !expanded;
@@ -174,7 +276,7 @@ if (detailsDialog) {
       });
       if (response.status === 204) {
         const location = new URL(window.location.href);
-        for (const notice of ["nodes_saved", "node_deleted", "group_updated"]) {
+        for (const notice of ["nodes_saved", "node_deleted", "group_updated", "folder_updated"]) {
           location.searchParams.delete(notice);
         }
         location.searchParams.set("node_updated", "1");
@@ -221,6 +323,53 @@ if (detailsDialog) {
   });
 }
 
+const folderDialog = document.querySelector("#node-folder-dialog");
+if (folderDialog) {
+  const nodeLabel = folderDialog.querySelector("#destination-folder-node");
+  const folderSelect = folderDialog.querySelector("#destination-folder");
+  const autoOption = folderSelect.querySelector("[data-auto-option]");
+  const newFolderInput = folderDialog.querySelector("#new-folder-name");
+  const nodeToken = folderDialog.querySelector("input[name=node_token]");
+  let lastTrigger = null;
+
+  for (const button of document.querySelectorAll("[data-folder-token]")) {
+    button.addEventListener("click", () => {
+      const menu = button.closest(".node-actions-menu");
+      lastTrigger = menu?.querySelector("summary") || button;
+      if (menu) {
+        menu.open = false;
+        resetActionMenu(menu);
+      }
+      nodeLabel.textContent = button.dataset.nodeName;
+      if (autoOption) {
+        autoOption.textContent = button.dataset.autoFolder
+          ? `自动（${button.dataset.autoFolder}）`
+          : "自动（单独显示）";
+      }
+      const current = button.dataset.currentFolder || "auto";
+      folderSelect.value = current;
+      if (folderSelect.value !== current) {
+        folderSelect.value = "auto";
+      }
+      newFolderInput.value = "";
+      nodeToken.value = button.dataset.folderToken;
+      folderDialog.showModal();
+    });
+  }
+
+  folderDialog.querySelector("[data-folder-cancel]").addEventListener("click", () => folderDialog.close());
+  folderDialog.addEventListener("click", (event) => {
+    if (event.target === folderDialog) {
+      folderDialog.close();
+    }
+  });
+  folderDialog.addEventListener("close", () => {
+    if (lastTrigger && lastTrigger.isConnected) {
+      lastTrigger.focus();
+    }
+  });
+}
+
 const groupDialog = document.querySelector("#node-group-dialog");
 if (groupDialog) {
   const groupLabel = groupDialog.querySelector("#destination-group-label");
@@ -253,7 +402,12 @@ if (deleteDialog) {
 
   for (const button of document.querySelectorAll("[data-delete-token]")) {
     button.addEventListener("click", () => {
-      lastTrigger = button;
+      const menu = button.closest(".node-actions-menu");
+      lastTrigger = menu?.querySelector("summary") || button;
+      if (menu) {
+        menu.open = false;
+        resetActionMenu(menu);
+      }
       nodeName.textContent = button.dataset.nodeName;
       nodeToken.value = button.dataset.deleteToken;
       deleteDialog.showModal();

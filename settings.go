@@ -19,6 +19,7 @@ type settings struct {
 	DeletedNodes  map[string]map[string]string   `json:"deleted_nodes,omitempty" yaml:"deleted_nodes,omitempty"`
 	NodeGroups    map[string]nodeGroups          `json:"node_groups,omitempty" yaml:"-"`
 	NodeEdits     map[string]map[string]nodeEdit `json:"node_edits,omitempty" yaml:"-"`
+	NodeFolders   map[string]map[string]string   `json:"node_folders,omitempty" yaml:"-"`
 
 	SubscriptionEnabled bool `json:"subscription_enabled,omitempty" yaml:"-"`
 }
@@ -67,6 +68,19 @@ func (s settings) validate() error {
 			}
 			if _, err := edit.parse(); err != nil {
 				return fmt.Errorf("订阅方案 %q 的节点编辑记录无效：%w", profile, err)
+			}
+		}
+	}
+	for profile, folders := range s.NodeFolders {
+		if !profileID.MatchString(profile) {
+			return errors.New("节点文件夹记录的订阅方案标识无效")
+		}
+		for key, folder := range folders {
+			if !validNodeEditKey(key) {
+				return errors.New("节点文件夹记录的节点标识无效")
+			}
+			if folder != "" && !validNodeFolderName(folder) {
+				return errors.New("节点文件夹记录的名称无效")
 			}
 		}
 	}
@@ -123,6 +137,10 @@ func (a *app) changeSettings(profile string, update func(*settings) bool) error 
 	value.NodeEdits = maps.Clone(value.NodeEdits)
 	if edits, ok := value.NodeEdits[profile]; ok {
 		value.NodeEdits[profile] = maps.Clone(edits)
+	}
+	value.NodeFolders = maps.Clone(value.NodeFolders)
+	if folders, ok := value.NodeFolders[profile]; ok {
+		value.NodeFolders[profile] = maps.Clone(folders)
 	}
 	if !update(value) {
 		return nil

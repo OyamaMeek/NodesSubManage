@@ -44,6 +44,8 @@ type adminView struct {
 	Nodes              []adminNode
 	NodeCount          int
 	NodeFolders        []adminNodeFolder
+	FolderOptions      []string
+	FolderUpdated      bool
 	Groups             []adminNodeGroup
 	GroupFilter        string
 	GroupUpdated       bool
@@ -81,13 +83,16 @@ type nodeImportView struct {
 type adminNode struct {
 	Name, Protocol, Address, DeleteToken, DetailsURL string
 	GroupID, GroupName                               string
+	AutoFolder, FolderOverride, FolderValue          string
+	HasFolderOverride                                bool
 	CanGroup                                         bool
 	FolderID                                         int
+	key                                              string
 }
 
 type adminNodeFolder struct {
-	Name string
-	Rows []adminNode
+	Name, GroupName string
+	Rows            []adminNode
 }
 
 type loginView struct {
@@ -141,6 +146,7 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("GET /nodes/groups", a.requireAdmin(a.showNodeGroups))
 	mux.HandleFunc("POST /nodes/groups", a.requireAdmin(protect.Handler(http.HandlerFunc(a.editNodeGroups)).ServeHTTP))
 	mux.HandleFunc("POST /nodes/group", a.requireAdmin(protect.Handler(http.HandlerFunc(a.assignNodeGroup)).ServeHTTP))
+	mux.HandleFunc("POST /nodes/folder", a.requireAdmin(protect.Handler(http.HandlerFunc(a.assignNodeFolder)).ServeHTTP))
 	mux.HandleFunc("POST /logout", a.requireAdmin(protect.Handler(http.HandlerFunc(a.logoutAdmin)).ServeHTTP))
 	mux.HandleFunc("GET /export", a.requireAdmin(a.exportData))
 	mux.HandleFunc("POST /restore", a.requireAdmin(protect.Handler(http.HandlerFunc(a.restoreData)).ServeHTTP))
@@ -307,7 +313,7 @@ func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 	a.renderNodeList(w, r, http.StatusOK, adminView{
 		Profile: query.Get("profile"), GroupFilter: query.Get("group"), GroupUpdated: query.Get("group_updated") == "1",
 		Saved: query.Get("nodes_saved") == "1", Deleted: query.Get("node_deleted") == "1",
-		NodeUpdated: query.Get("node_updated") == "1",
+		NodeUpdated: query.Get("node_updated") == "1", FolderUpdated: query.Get("folder_updated") == "1",
 	})
 }
 
@@ -339,6 +345,8 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 	remoteCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	deleted := value.DeletedNodes[view.Profile]
+	folderOverrides := value.NodeFolders[view.Profile]
+	var allRows []adminNode
 	for i, source := range value.withImportedSources(view.Profile, p.Sources) {
 		ctx := r.Context()
 		if source.URL != "" || strings.Contains(source.File, "://") {
@@ -361,9 +369,6 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 			}
 			view.NodeCount++
 			groupID := groups.groupFor(key)
-			if view.GroupFilter != "" && groupID != view.GroupFilter {
-				continue
-			}
 			n, err = value.NodeEdits[view.Profile][key].apply(n)
 			if err != nil {
 				slog.Error("read edited node for administrator", "source", i+1, "error", err)
@@ -371,57 +376,31 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 				break
 			}
 			row := adminNodeFrom(n)
+			row.key = key
 			row.DetailsURL = fmt.Sprintf("/nodes/details/%s/%d/%s", view.Profile, i, key)
 			row.DeleteToken = a.nodeDeletionToken(view.Profile, key, row.Name)
 			row.GroupID, row.GroupName, row.CanGroup = groupID, firstNonempty(groups.Names[groupID], defaultNodeGroup), len(view.Groups) > 0
+			row.AutoFolder = autoNodeFolder(row.Name)
+			row.FolderOverride, row.HasFolderOverride = folderOverrides[key]
+			switch {
+			case !row.HasFolderOverride:
+				row.FolderValue = "auto"
+			case row.FolderOverride == "":
+				row.FolderValue = "none"
+			default:
+				row.FolderValue = "folder:" + row.FolderOverride
+			}
+			allRows = append(allRows, row)
+		}
+	}
+	view.FolderOptions = availableNodeFolders(allRows, folderOverrides)
+	for _, row := range allRows {
+		if view.GroupFilter == "" || row.GroupID == view.GroupFilter {
 			view.Nodes = append(view.Nodes, row)
 		}
 	}
-	view.NodeFolders = foldNumberedNodes(view.Nodes)
+	view.NodeFolders = foldNodeRows(view.Nodes)
 	a.renderAdmin(w, r, state, status, view)
-}
-
-func foldNumberedNodes(rows []adminNode) []adminNodeFolder {
-	type folderKey struct{ group, name string }
-	members := make(map[folderKey][]adminNode)
-	firstNumber := make(map[folderKey]string)
-	hasSiblings := make(map[folderKey]bool)
-	keys := make([]folderKey, len(rows))
-	for i, row := range rows {
-		end := strings.LastIndexAny(row.Name, "-–－")
-		if end <= 0 {
-			continue
-		}
-		number := strings.TrimLeft(row.Name[end:], "-–－")
-		if number == "" || strings.IndexFunc(number, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
-			continue
-		}
-		key := folderKey{row.GroupID, row.Name[:end]}
-		keys[i] = key
-		if len(members[key]) == 0 {
-			firstNumber[key] = number
-		}
-		hasSiblings[key] = hasSiblings[key] || number != firstNumber[key]
-		members[key] = append(members[key], row)
-	}
-	var folders []adminNodeFolder
-	for i, row := range rows {
-		key := keys[i]
-		if !hasSiblings[key] {
-			folders = append(folders, adminNodeFolder{Rows: []adminNode{row}})
-			continue
-		}
-		children := members[key]
-		if len(children) == 0 {
-			continue
-		}
-		for j := range children {
-			children[j].FolderID = len(folders) + 1
-		}
-		folders = append(folders, adminNodeFolder{Name: key.name, Rows: children})
-		delete(members, key)
-	}
-	return folders
 }
 
 func (a *app) loadAdminNode(w http.ResponseWriter, r *http.Request) (settings, node, bool) {
@@ -733,6 +712,7 @@ func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
 		if len(saved.NodeEdits[profile]) == 0 {
 			delete(saved.NodeEdits, profile)
 		}
+		saved.setNodeFolder(profile, key, false, "")
 		return true
 	}); err != nil {
 		if errors.Is(err, errProfileChanged) {

@@ -89,18 +89,20 @@ func TestAdminFoldsNumberedNodes(t *testing.T) {
 	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
 	dir := t.TempDir()
 	writeFixture(t, dir, "nodes.txt", strings.Join([]string{
-		"trojan://test@192.0.2.10:443#Edge-1",
-		"trojan://test@192.0.2.11:443#Edge-4",
+		"trojan://test@192.0.2.10:443#JP-GreenCloud-1",
+		"trojan://test@192.0.2.11:443#JP-GreenCloud-2",
 		"trojan://test@192.0.2.12:443#Solo-1",
-		"trojan://test@192.0.2.13:443#Edge-4-Backup",
+		"trojan://test@192.0.2.13:443#JP-GreenCloud-Cloudflare",
+		"trojan://test@192.0.2.14:443#Standalone",
 	}, "\n"))
 	path := writeFixture(t, dir, "profiles.yaml", "profiles:\n  demo:\n    sources: [{file: nodes.txt}]\n")
 	server := httptest.NewServer(loadAdminTestApp(t, path).handler())
 	t.Cleanup(server.Close)
 	res, page := requestAdminTest(t, server, "GET", "/", "", nil, true)
 	if res.StatusCode != http.StatusOK || strings.Count(page, `class="node-folder-trigger"`) != 1 ||
-		strings.Count(page, `class="node-details-row node-folder-member"`) != 2 ||
-		strings.Count(page, `data-node-details-url=`) != 4 || !strings.Contains(page, "4 个") {
-		t.Fatal("node list did not fold the two numbered siblings and preserve all four detail links")
+		strings.Count(page, `class="node-details-row node-folder-member"`) != 3 ||
+		strings.Count(page, `data-node-details-url=`) != 5 || !strings.Contains(page, "5 个") ||
+		!strings.Contains(page, "<span>JP-GreenCloud</span>") {
+		t.Fatalf("node list returned %d or failed to fold the three siblings and preserve all five detail links", res.StatusCode)
 	}
 }

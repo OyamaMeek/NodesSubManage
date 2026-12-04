@@ -695,3 +695,20 @@
 - **Git 提交**：`f272df308953cb2a77202160cb61099e35dd2adc fix: hide empty proxy groups in subscriptions`，已推送到 `main`。
 
 ---
+
+## [2026-12-04 12:48] 节点文件夹和操作菜单
+
+- **需求/问题描述**：
+  > 推送已部署的节点文件夹和操作菜单改动。
+
+- **实际实现的功能与改动**：
+  - 管理页按名称前两段自动归类节点，并允许在「操作」菜单中手动修改所属文件夹。文件夹归属随设置保存，并支持 JSON 备份和恢复。
+  - 全量 Go 测试、`go vet`、前端脚本语法检查和 Linux amd64 构建通过。构建结果与部署候选一致。
+
+- **涉及文件**：
+  - `admin.go`、`backup.go`、`node_edit_test.go`、`node_folders.go`、`node_folders_test.go`、`settings.go`
+  - `web/admin.css`、`web/admin.html`、`web/admin.js`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交。
+
+---
