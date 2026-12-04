@@ -709,6 +709,6 @@
   - `admin.go`、`backup.go`、`node_edit_test.go`、`node_folders.go`、`node_folders_test.go`、`settings.go`
   - `web/admin.css`、`web/admin.html`、`web/admin.js`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交。
+- **Git 提交**：`de1e2a8fdcc44dd07c272eab375f07c03d1a0f59 feat(admin): add editable node folders and row actions`
 
 ---
