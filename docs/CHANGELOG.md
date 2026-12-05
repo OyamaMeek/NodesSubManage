@@ -746,3 +746,21 @@
 - **Git 提交** `94704d4cb7afef96fc62a24cf4ee2ece9697f1fa fix(surge): set JP-Sakura node test URL`，已推送至 `origin/main`。
 
 ---
+
+## [2026-12-05 15:24] 在 HK-AK 部署 JP-Sakura 测速配置
+
+- **需求/问题描述**
+  > 将 JP-Sakura 节点专用测速配置部署到 HK-AK。
+
+- **实际实现的功能与改动**
+  - GitHub Actions `47490376218` 通过并发布 `v0.0.17`。在 HK-AK 正式设置副本通过 Clash、Surge 下载验证，测试节点移入 `JP-Sakura` 后获得专用地址，移出后恢复。
+  - HK-AK 从 `v0.0.16` 切换至 `v0.0.17`。安装与运行程序 SHA-256 均为 `d1444fbe3ced6abb4c9bab9d4cfd5a7686289b8ae73c1ae2b8a21cd94304ca3d`。
+  - 回环和公网健康检查通过，匿名 Surge 下载返回 `401`，配置、状态及凭据校验值一致。正式导出当前有 0 个匹配节点。上一版保存在 `/root/nodesub-sakura-release.ubvwutiD/nodesub-previous`。
+
+- **涉及文件**
+  - HK-AK 的 `/usr/local/bin/nodesub`
+  - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交** 待提交。
+
+---

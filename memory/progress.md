@@ -1,5 +1,12 @@
 # 进度
 
+## 在 HK-AK 部署 JP-Sakura 测速配置
+
+- [x] 核对 HK-AK 当前运行 `v0.0.16`，GitHub Actions `47490376218` 通过并发布与 `94704d4` 对应的 `v0.0.17`。
+- [x] 正式包 SHA-256 为 `d1444fbe3ced6abb4c9bab9d4cfd5a7686289b8ae73c1ae2b8a21cd94304ca3d`。HK-AK 隔离实例通过 Clash 和 Surge 下载测试，移动到 `JP-Sakura` 文件夹后仅目标节点得到专用地址，恢复归属后输出恢复。
+- [x] HK-AK 已运行 `v0.0.17`。安装文件与进程校验值匹配正式包，回环和公网健康、匿名下载鉴权和生产配置校验通过。上一版保存在 `/root/nodesub-sakura-release.ubvwutiD/nodesub-previous`。
+- 正式 Surge 导出当前有 0 个匹配节点，隔离副本已验证手动文件夹归属生效。
+
 ## JP-Sakura 节点测速地址
 
 - [x] Surge CLI 接受 `https://www.gstatic.com/generate_204`，并报告带反斜线的写法无效。
