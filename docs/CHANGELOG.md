@@ -737,12 +737,12 @@
 
 - **实际实现的功能与改动**
   - Surge 下载和订阅为匹配节点写入 `test-url=https://www.gstatic.com/generate_204`，并替换这些节点原有的 `test-url`。
-  - HTTP 回归测试覆盖名称匹配、手动归属、已有测速地址及 Clash 输出。生成的配置通过 Surge CLI 校验，Go 全量测试、`go vet ./...` 及 macOS、Linux amd64 构建通过。
+  - HTTP 回归测试覆盖名称匹配、手动归属、已有测速地址及 Clash 输出。生成的配置通过 Surge CLI 校验，Go 全量测试和竞态测试、`go vet ./...` 及 macOS、Linux amd64 构建通过。
 
 - **涉及文件**
   - `app.go`、`nodes.go`、`surge.go`、`surge_test_url_test.go`
   - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交** 待提交。
+- **Git 提交** `94704d4cb7afef96fc62a24cf4ee2ece9697f1fa fix(surge): set JP-Sakura node test URL`，已推送至 `origin/main`。
 
 ---
