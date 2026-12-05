@@ -287,6 +287,10 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 	deleted := settings.DeletedNodes[name]
 	edits := settings.NodeEdits[name]
 	groups := settings.NodeGroups[name]
+	var folders map[string]string
+	if target == "surge" {
+		folders = settings.NodeFolders[name]
+	}
 	excludedNames := make(map[string]bool, len(deleted))
 	for _, name := range deleted {
 		excludedNames[name] = true
@@ -298,7 +302,7 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 		}
 		skipped += ignored
 		imported := i >= len(p.Sources)
-		if includedGroups == nil && len(edits) == 0 && (imported || len(deleted) == 0) {
+		if includedGroups == nil && len(edits) == 0 && len(folders) == 0 && (imported || len(deleted) == 0) {
 			nodes = append(nodes, parsed...)
 			continue
 		}
@@ -321,6 +325,9 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 			if includedGroups != nil && !includedGroups[groups.groupFor(key)] {
 				excludedNames[cleanNodeName(n.name())] = true
 				continue
+			}
+			if folder, ok := folders[key]; ok {
+				n.folderOverride = &folder
 			}
 			nodes = append(nodes, n)
 		}

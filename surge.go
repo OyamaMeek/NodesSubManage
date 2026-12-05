@@ -33,9 +33,37 @@ var protocolOptions = map[string][]optionName{
 	"socks5":    {{"username", "username"}, {"password", "password"}, {"udp", "udp-relay"}},
 }
 
+func surgeTestURL(n node) string {
+	const sakura = "JP-Sakura"
+	const address = "https://www.gstatic.com/generate_204"
+	if strings.Contains(n.name(), sakura) {
+		return address
+	}
+	folder := ""
+	if n.folderOverride != nil {
+		folder = *n.folderOverride
+	} else {
+		folder = autoNodeFolder(n.name())
+	}
+	if folder == sakura {
+		return address
+	}
+	return ""
+}
+
 func surgeProxy(n node) (string, error) {
+	testURL := surgeTestURL(n)
 	if len(n.surgeFields) != 0 {
-		return strings.Join(n.surgeFields, ", "), nil
+		fields := n.surgeFields
+		if testURL != "" {
+			fields = slices.Clone(fields)
+			options := slices.DeleteFunc(fields[3:], func(field string) bool {
+				key, _, ok := strings.Cut(field, "=")
+				return ok && strings.EqualFold(strings.TrimSpace(key), "test-url")
+			})
+			fields = append(fields[:3+len(options)], "test-url="+testURL)
+		}
+		return strings.Join(fields, ", "), nil
 	}
 	kind := n.kind()
 	fields, supported := protocolOptions[kind]
@@ -44,6 +72,9 @@ func surgeProxy(n node) (string, error) {
 	}
 	pending := maps.Clone(n.values)
 	options := map[string]string{}
+	if testURL != "" {
+		options["test-url"] = testURL
+	}
 	take := func(key string) any {
 		value := pending[key]
 		delete(pending, key)

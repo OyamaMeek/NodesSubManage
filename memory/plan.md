@@ -1,5 +1,10 @@
 # Go 订阅管理工具
 
+## JP-Sakura 节点测速地址
+
+1. 在 Surge 导出中匹配名称含 `JP-Sakura` 或归入 `JP-Sakura` 文件夹的节点，读取已保存的手动归属和现有的自动归类规则。
+2. 每个匹配节点只写入一个 `test-url`，使用 Surge 接受的 HTTPS URL。通过下载、订阅和客户端校验验证。
+
 ## 重置密码自动启停服务
 
 1. 在 `nsm -manage` 默认服务菜单选择「强制重置管理员密码」时，先查询 `nodesub.service` 的 systemd 状态。

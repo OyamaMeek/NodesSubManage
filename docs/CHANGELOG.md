@@ -729,3 +729,20 @@
 - **Git 提交** `e46366329b9506e010a2fe238edc539107f5c11a fix(admin): move grouping into node actions`。
 
 ---
+
+## [2026-12-05 14:39] 为 JP-Sakura 节点配置专用测速地址
+
+- **需求/问题描述**
+  > Surge 导出为名称含 `JP-Sakura` 或属于 `JP-Sakura` 文件夹的节点配置 Google 的测速地址。
+
+- **实际实现的功能与改动**
+  - Surge 下载和订阅为匹配节点写入 `test-url=https://www.gstatic.com/generate_204`，并替换这些节点原有的 `test-url`。
+  - HTTP 回归测试覆盖名称匹配、手动归属、已有测速地址及 Clash 输出。生成的配置通过 Surge CLI 校验，Go 全量测试、`go vet ./...` 及 macOS、Linux amd64 构建通过。
+
+- **涉及文件**
+  - `app.go`、`nodes.go`、`surge.go`、`surge_test_url_test.go`
+  - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交** 待提交。
+
+---

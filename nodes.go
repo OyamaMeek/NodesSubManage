@@ -16,11 +16,12 @@ import (
 )
 
 type node struct {
-	values      map[string]any
-	source      string
-	sourceID    int
-	surgeFields []string
-	clashError  error
+	values         map[string]any
+	source         string
+	sourceID       int
+	folderOverride *string
+	surgeFields    []string
+	clashError     error
 }
 
 var unsupportedNode = errors.New("unsupported node")
