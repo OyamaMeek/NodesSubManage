@@ -761,6 +761,6 @@
   - HK-AK 的 `/usr/local/bin/nodesub`
   - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交** 待提交。
+- **Git 提交** `75e752b622f6d6880c579931787e6e37ac4a5de6 docs(deploy): record JP-Sakura rollout`。
 
 ---
