@@ -1,5 +1,11 @@
 # 进度
 
+## 节点拖拽排序、复制链接、单节点 Surge 测速地址与标签页图标
+
+- [x] 实现节点排序（`node_sort.go`、`node_sort_test.go`）与主列表左侧直接拖动排序（支持文件夹整块拖动、独立节点与文件夹成员拖动、边缘自动滚动及 `POST /nodes/sort` 异步 JSON 保存），同步作用于列表与 Clash/Surge/订阅/CLI 导出。
+- [x] 实现「操作 → 复制链接」（`node_link.go`、`node_link_test.go`）、「操作 → Surge 测速地址」（`node_surge_test_url.go`、`surge_test_url_test.go`）、全部 Sakura 节点/文件夹测速匹配以及管理页与登录页标签页图标（`web/favicon.svg`、`web/favicon.ico`）。
+- [x] 发布检出通过 `node --check web/admin.js web/login.js`、`go vet ./...`、定向竞态测试与全量 `go test -count=1 ./...`，并已在 HK-AK 完成隔离验证与正式切换（`v0.0.17+ak.20261209.drag`，SHA-256 `5cbb381276a27a8c9475f339297f324d2a04fb73faea2854351dbb6bfedd2573`）。
+
 ## 在 HK-AK 部署 JP-Sakura 测速配置
 
 - [x] 核对 HK-AK 当前运行 `v0.0.16`，GitHub Actions `47490376218` 通过并发布与 `94704d4` 对应的 `v0.0.17`。

@@ -14,12 +14,14 @@ import (
 )
 
 type settings struct {
-	INIURL        string                         `json:"ini_url" yaml:"ini_url,omitempty"`
-	ImportedNodes map[string][]string            `json:"imported_nodes,omitempty" yaml:"-"`
-	DeletedNodes  map[string]map[string]string   `json:"deleted_nodes,omitempty" yaml:"deleted_nodes,omitempty"`
-	NodeGroups    map[string]nodeGroups          `json:"node_groups,omitempty" yaml:"-"`
-	NodeEdits     map[string]map[string]nodeEdit `json:"node_edits,omitempty" yaml:"-"`
-	NodeFolders   map[string]map[string]string   `json:"node_folders,omitempty" yaml:"-"`
+	INIURL            string                         `json:"ini_url" yaml:"ini_url,omitempty"`
+	ImportedNodes     map[string][]string            `json:"imported_nodes,omitempty" yaml:"-"`
+	DeletedNodes      map[string]map[string]string   `json:"deleted_nodes,omitempty" yaml:"deleted_nodes,omitempty"`
+	NodeGroups        map[string]nodeGroups          `json:"node_groups,omitempty" yaml:"-"`
+	NodeEdits         map[string]map[string]nodeEdit `json:"node_edits,omitempty" yaml:"-"`
+	NodeFolders       map[string]map[string]string   `json:"node_folders,omitempty" yaml:"-"`
+	NodeSurgeTestURLs map[string]map[string]string   `json:"node_surge_test_urls,omitempty" yaml:"-"`
+	NodeSort          map[string]nodeSort            `json:"node_sort,omitempty" yaml:"-"`
 
 	SubscriptionEnabled bool `json:"subscription_enabled,omitempty" yaml:"-"`
 }
@@ -84,6 +86,27 @@ func (s settings) validate() error {
 			}
 		}
 	}
+	for profile, addresses := range s.NodeSurgeTestURLs {
+		if !profileID.MatchString(profile) {
+			return errors.New("节点测速地址记录的订阅方案标识无效")
+		}
+		for key, address := range addresses {
+			if !validNodeEditKey(key) {
+				return errors.New("节点测速地址记录的节点标识无效")
+			}
+			if !validSurgeTestURL(address) {
+				return errors.New("节点测速地址记录的 URL 无效")
+			}
+		}
+	}
+	for profile, sortCfg := range s.NodeSort {
+		if !profileID.MatchString(profile) {
+			return errors.New("节点排序设置的订阅方案标识无效")
+		}
+		if err := sortCfg.validate(); err != nil {
+			return fmt.Errorf("订阅方案 %q 的节点排序设置无效：%w", profile, err)
+		}
+	}
 	return nil
 }
 
@@ -141,6 +164,15 @@ func (a *app) changeSettings(profile string, update func(*settings) bool) error 
 	value.NodeFolders = maps.Clone(value.NodeFolders)
 	if folders, ok := value.NodeFolders[profile]; ok {
 		value.NodeFolders[profile] = maps.Clone(folders)
+	}
+	value.NodeSurgeTestURLs = maps.Clone(value.NodeSurgeTestURLs)
+	if addresses, ok := value.NodeSurgeTestURLs[profile]; ok {
+		value.NodeSurgeTestURLs[profile] = maps.Clone(addresses)
+	}
+	value.NodeSort = maps.Clone(value.NodeSort)
+	if sortCfg, ok := value.NodeSort[profile]; ok {
+		sortCfg.CustomOrder = slices.Clone(sortCfg.CustomOrder)
+		value.NodeSort[profile] = sortCfg
 	}
 	if !update(value) {
 		return nil

@@ -287,9 +287,11 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 	deleted := settings.DeletedNodes[name]
 	edits := settings.NodeEdits[name]
 	groups := settings.NodeGroups[name]
-	var folders map[string]string
+	sortConfig := settings.NodeSort[name]
+	var folders, surgeTestURLs map[string]string
 	if target == "surge" {
 		folders = settings.NodeFolders[name]
+		surgeTestURLs = settings.NodeSurgeTestURLs[name]
 	}
 	excludedNames := make(map[string]bool, len(deleted))
 	for _, name := range deleted {
@@ -302,7 +304,7 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 		}
 		skipped += ignored
 		imported := i >= len(p.Sources)
-		if includedGroups == nil && len(edits) == 0 && len(folders) == 0 && (imported || len(deleted) == 0) {
+		if includedGroups == nil && len(edits) == 0 && len(folders) == 0 && len(surgeTestURLs) == 0 && !sortConfig.needsKey() && (imported || len(deleted) == 0) {
 			nodes = append(nodes, parsed...)
 			continue
 		}
@@ -322,18 +324,33 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 			if originalName != n.name() {
 				excludedNames[cleanNodeName(originalName)] = true
 			}
-			if includedGroups != nil && !includedGroups[groups.groupFor(key)] {
+			groupID := groups.groupFor(key)
+			if includedGroups != nil && !includedGroups[groupID] {
 				excludedNames[cleanNodeName(n.name())] = true
 				continue
 			}
+			n.stateKey = key
+			n.groupID = groupID
 			if folder, ok := folders[key]; ok {
 				n.folderOverride = &folder
 			}
+			n.surgeTestURLOverride = surgeTestURLs[key]
 			nodes = append(nodes, n)
 		}
 	}
 	if len(nodes) == 0 && (len(deleted) > 0 || includedGroups != nil) {
 		return conversion{}, errNoNodesRemaining
+	}
+	if sortConfig.active() {
+		sortItems(nodes, sortConfig, func(n node) nodeSortKey {
+			return nodeSortKey{
+				Key:       n.stateKey,
+				Name:      n.name(),
+				Protocol:  n.kind(),
+				GroupID:   n.groupID,
+				GroupName: firstNonempty(groups.Names[n.groupID], defaultNodeGroup),
+			}
+		})
 	}
 	return routing.render(ctx, target, nodes, skipped, excludedNames)
 }

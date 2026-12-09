@@ -32,6 +32,8 @@ func (a *app) exportData(w http.ResponseWriter, _ *http.Request) {
 	backup.Settings.NodeGroups = backupProfiles(backup.Settings.NodeGroups, state.profiles)
 	backup.Settings.NodeEdits = backupProfiles(backup.Settings.NodeEdits, state.profiles)
 	backup.Settings.NodeFolders = backupProfiles(backup.Settings.NodeFolders, state.profiles)
+	backup.Settings.NodeSurgeTestURLs = backupProfiles(backup.Settings.NodeSurgeTestURLs, state.profiles)
+	backup.Settings.NodeSort = backupProfiles(backup.Settings.NodeSort, state.profiles)
 	data, err := json.MarshalIndent(backup, "", "  ")
 	if err != nil {
 		slog.Error("export subscription data", "error", err)
@@ -151,6 +153,16 @@ func (a *app) decodeBackup(reader io.Reader) (appState, error) {
 	for name := range backup.Settings.NodeFolders {
 		if _, ok := profiles[name]; !ok {
 			return appState{}, errors.New("备份中的节点文件夹记录关联了未知订阅方案。")
+		}
+	}
+	for name := range backup.Settings.NodeSurgeTestURLs {
+		if _, ok := profiles[name]; !ok {
+			return appState{}, errors.New("备份中的节点测速地址记录关联了未知订阅方案。")
+		}
+	}
+	for name := range backup.Settings.NodeSort {
+		if _, ok := profiles[name]; !ok {
+			return appState{}, errors.New("备份中的节点排序设置关联了未知订阅方案。")
 		}
 	}
 	return state, nil

@@ -23,7 +23,7 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed web/admin.html web/admin.css web/admin.js web/login.html web/login.css web/login.js
+//go:embed web/admin.html web/admin.css web/admin.js web/login.html web/login.css web/login.js web/favicon.svg web/favicon.ico
 var adminFiles embed.FS
 
 var (
@@ -46,6 +46,12 @@ type adminView struct {
 	NodeFolders        []adminNodeFolder
 	FolderOptions      []string
 	FolderUpdated      bool
+	TestURLUpdated     bool
+	SortMode           string
+	SortLabel          string
+	SortActive         bool
+	SortUpdated        bool
+	SortNodes          []adminNode
 	Groups             []adminNodeGroup
 	GroupFilter        string
 	GroupUpdated       bool
@@ -81,13 +87,15 @@ type nodeImportView struct {
 }
 
 type adminNode struct {
-	Name, Protocol, Address, DeleteToken, DetailsURL string
-	GroupID, GroupName                               string
-	AutoFolder, FolderOverride, FolderValue          string
-	HasFolderOverride                                bool
-	CanGroup                                         bool
-	FolderID                                         int
-	key                                              string
+	Name, Protocol, Address, DeleteToken, DetailsURL             string
+	LinkURL                                                      string
+	GroupID, GroupName                                           string
+	AutoFolder, FolderOverride, FolderValue                      string
+	SurgeTestURL, DefaultSurgeTestURL, DefaultSurgeTestURLSource string
+	HasFolderOverride                                            bool
+	CanGroup                                                     bool
+	FolderID                                                     int
+	key                                                          string
 }
 
 type adminNodeFolder struct {
@@ -118,7 +126,7 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("GET /assets/{name}", a.withAdminHeaders(func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
 		switch name {
-		case "login.css", "login.js":
+		case "login.css", "login.js", "favicon.svg":
 		case "admin.css", "admin.js":
 			if !a.isAdminAuthenticated(r) {
 				http.NotFound(w, r)
@@ -128,7 +136,14 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
+		if name == "favicon.svg" {
+			w.Header().Set("Content-Type", "image/svg+xml")
+		}
 		http.ServeFileFS(w, r, adminFiles, "web/"+name)
+	}))
+	mux.HandleFunc("GET /favicon.ico", a.withAdminHeaders(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/x-icon")
+		http.ServeFileFS(w, r, adminFiles, "web/favicon.ico")
 	}))
 	mux.HandleFunc("GET /settings", a.requireAdmin(a.showAdminSettings))
 	mux.HandleFunc("POST /settings", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateSettings)).ServeHTTP))
@@ -139,6 +154,7 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	nodeImport := a.requireAdmin(protect.Handler(http.HandlerFunc(a.importNodes)).ServeHTTP)
 	mux.HandleFunc("GET /nodes/new", a.requireAdmin(a.showNodeImport))
 	mux.HandleFunc("GET /nodes/details/{profile}/{source}/{key}", a.requireAdmin(a.showNodeDetails))
+	mux.HandleFunc("GET /nodes/link/{profile}/{source}/{key}", a.requireAdmin(a.showNodeLink))
 	mux.HandleFunc("POST /nodes/details/{profile}/{source}/{key}", a.requireAdmin(protect.Handler(http.HandlerFunc(a.editNodeDetails)).ServeHTTP))
 	mux.HandleFunc("POST /nodes/preview", nodeImport)
 	mux.HandleFunc("POST /nodes", nodeImport)
@@ -147,6 +163,8 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("POST /nodes/groups", a.requireAdmin(protect.Handler(http.HandlerFunc(a.editNodeGroups)).ServeHTTP))
 	mux.HandleFunc("POST /nodes/group", a.requireAdmin(protect.Handler(http.HandlerFunc(a.assignNodeGroup)).ServeHTTP))
 	mux.HandleFunc("POST /nodes/folder", a.requireAdmin(protect.Handler(http.HandlerFunc(a.assignNodeFolder)).ServeHTTP))
+	mux.HandleFunc("POST /nodes/surge-test-url", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateNodeSurgeTestURL)).ServeHTTP))
+	mux.HandleFunc("POST /nodes/sort", a.requireAdmin(protect.Handler(http.HandlerFunc(a.updateNodeSort)).ServeHTTP))
 	mux.HandleFunc("POST /logout", a.requireAdmin(protect.Handler(http.HandlerFunc(a.logoutAdmin)).ServeHTTP))
 	mux.HandleFunc("GET /export", a.requireAdmin(a.exportData))
 	mux.HandleFunc("POST /restore", a.requireAdmin(protect.Handler(http.HandlerFunc(a.restoreData)).ServeHTTP))
@@ -314,6 +332,7 @@ func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 		Profile: query.Get("profile"), GroupFilter: query.Get("group"), GroupUpdated: query.Get("group_updated") == "1",
 		Saved: query.Get("nodes_saved") == "1", Deleted: query.Get("node_deleted") == "1",
 		NodeUpdated: query.Get("node_updated") == "1", FolderUpdated: query.Get("folder_updated") == "1",
+		TestURLUpdated: query.Get("test_url_updated") == "1", SortUpdated: query.Get("sort_updated") == "1",
 	})
 }
 
@@ -338,6 +357,10 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 	}
 	value := state.config.Settings
 	groups := value.NodeGroups[view.Profile]
+	sortConfig := value.NodeSort[view.Profile]
+	view.SortMode = sortConfig.normalizedMode()
+	view.SortLabel = sortConfig.label()
+	view.SortActive = sortConfig.active()
 	view.Groups = groups.ordered()
 	if !groups.has(view.GroupFilter) {
 		view.GroupFilter = ""
@@ -346,6 +369,7 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 	defer cancel()
 	deleted := value.DeletedNodes[view.Profile]
 	folderOverrides := value.NodeFolders[view.Profile]
+	surgeTestURLs := value.NodeSurgeTestURLs[view.Profile]
 	var allRows []adminNode
 	for i, source := range value.withImportedSources(view.Profile, p.Sources) {
 		ctx := r.Context()
@@ -378,10 +402,16 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 			row := adminNodeFrom(n)
 			row.key = key
 			row.DetailsURL = fmt.Sprintf("/nodes/details/%s/%d/%s", view.Profile, i, key)
+			row.LinkURL = fmt.Sprintf("/nodes/link/%s/%d/%s", view.Profile, i, key)
 			row.DeleteToken = a.nodeDeletionToken(view.Profile, key, row.Name)
 			row.GroupID, row.GroupName, row.CanGroup = groupID, firstNonempty(groups.Names[groupID], defaultNodeGroup), len(view.Groups) > 0
 			row.AutoFolder = autoNodeFolder(row.Name)
 			row.FolderOverride, row.HasFolderOverride = folderOverrides[key]
+			if row.HasFolderOverride {
+				n.folderOverride = &row.FolderOverride
+			}
+			row.DefaultSurgeTestURL, row.DefaultSurgeTestURLSource = defaultSurgeTestURL(n)
+			row.SurgeTestURL = surgeTestURLs[key]
 			switch {
 			case !row.HasFolderOverride:
 				row.FolderValue = "auto"
@@ -393,6 +423,18 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 			allRows = append(allRows, row)
 		}
 	}
+	if sortConfig.active() {
+		sortItems(allRows, sortConfig, func(row adminNode) nodeSortKey {
+			return nodeSortKey{
+				Key:       row.key,
+				Name:      row.Name,
+				Protocol:  row.Protocol,
+				GroupID:   row.GroupID,
+				GroupName: row.GroupName,
+			}
+		})
+	}
+	view.SortNodes = allRows
 	view.FolderOptions = availableNodeFolders(allRows, folderOverrides)
 	for _, row := range allRows {
 		if view.GroupFilter == "" || row.GroupID == view.GroupFilter {
@@ -713,6 +755,8 @@ func (a *app) deleteNode(w http.ResponseWriter, r *http.Request) {
 			delete(saved.NodeEdits, profile)
 		}
 		saved.setNodeFolder(profile, key, false, "")
+		saved.setNodeSurgeTestURL(profile, key, "")
+		saved.removeNodeFromSort(profile, key)
 		return true
 	}); err != nil {
 		if errors.Is(err, errProfileChanged) {

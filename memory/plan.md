@@ -1,5 +1,11 @@
 # Go 订阅管理工具
 
+## 节点拖拽排序、复制链接、单节点 Surge 测速地址与标签页图标
+
+1. 新增节点排序持久化（`settings.NodeSort`）与 `POST /nodes/sort`：管理页节点列表默认按添加顺序展示，在文件夹行、独立节点行及展开的成员行左侧提供 `⋮⋮` 拖动手柄，支持直接拖动、边缘自动滚动与松手即时保存，同步应用于节点列表、Clash/Surge 下载、内置订阅和 CLI 导出，并纳入 JSON 备份恢复与删除清理。
+2. 在节点「操作」菜单新增「复制链接」（`GET /nodes/link/{profile}/{source}/{key}`，按需序列化有效配置且列表不暴露凭据）与「Surge 测速地址」（`POST /nodes/surge-test-url`，`settings.NodeSurgeTestURLs` 优先级高于 Sakura 自动规则与原生 `test-url`）；同时将 Sakura 自动测速规则扩展为全部名称或所属文件夹含 `Sakura`（不区分大小写）的节点。
+3. 为管理页与登录页增加 SVG/ICO 浏览器标签页图标。
+
 ## 在 HK-AK 部署 JP-Sakura 测速配置
 
 1. 核对 HK-AK 的当前程序、GitHub Actions 和正式包校验值。在正式设置副本验证管理员下载、JP-Sakura 节点和手动归入文件夹的节点。

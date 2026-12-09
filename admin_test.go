@@ -736,13 +736,41 @@ func TestAdminRootAndLoginSessionLogout(t *testing.T) {
 	if res.Header.Get("Cache-Control") != "private, no-store" || res.Header.Get("Content-Security-Policy") == "" {
 		t.Fatalf("login page missing security headers: cache=%q csp=%q", res.Header.Get("Cache-Control"), res.Header.Get("Content-Security-Policy"))
 	}
+	faviconLinks := []string{`href="/assets/favicon.svg"`, `href="/favicon.ico"`}
+	for _, link := range faviconLinks {
+		if !strings.Contains(loginPage, link) {
+			t.Errorf("login page missing %s", link)
+		}
+	}
+	checkFavicons := func(headers map[string]string) {
+		t.Helper()
+		for _, asset := range []struct {
+			path, contentType, prefix string
+		}{
+			{"/assets/favicon.svg", "image/svg+xml", "<svg"},
+			{"/favicon.ico", "image/x-icon", "\x00\x00\x01\x00"},
+		} {
+			res, body := requestAdminTest(t, server, http.MethodGet, asset.path, "", headers, false)
+			if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != asset.contentType || !strings.HasPrefix(body, asset.prefix) {
+				t.Errorf("favicon %s returned status %d and content type %q, expected body prefix %q", asset.path, res.StatusCode, res.Header.Get("Content-Type"), asset.prefix)
+			}
+			if res.Header.Get("Cache-Control") != "private, no-store" ||
+				res.Header.Get("X-Content-Type-Options") != "nosniff" ||
+				res.Header.Get("Content-Security-Policy") != "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" {
+				t.Errorf("favicon %s returned unexpected cache or security headers", asset.path)
+			}
+		}
+	}
+	checkFavicons(nil)
 	for _, asset := range []string{"/assets/login.css", "/assets/login.js"} {
 		if assetRes, assetBody := requestAdminTest(t, server, "GET", asset, "", nil, false); assetRes.StatusCode != 200 || strings.TrimSpace(assetBody) == "" {
 			t.Fatalf("asset %s failed: status %d", asset, assetRes.StatusCode)
 		}
 	}
-	if assetRes, _ := requestAdminTest(t, server, "GET", "/assets/admin.js", "", nil, false); assetRes.StatusCode != 404 {
-		t.Fatalf("unexpected asset exposure: status %d", assetRes.StatusCode)
+	for _, asset := range []string{"/assets/admin.css", "/assets/admin.js"} {
+		if assetRes, _ := requestAdminTest(t, server, "GET", asset, "", nil, false); assetRes.StatusCode != http.StatusNotFound {
+			t.Fatalf("unexpected exposure of asset %s: status %d", asset, assetRes.StatusCode)
+		}
 	}
 
 	badCreds := url.Values{"username": {"admin"}, "password": {"wrong-password-token-0123456789"}}.Encode()
@@ -787,6 +815,12 @@ func TestAdminRootAndLoginSessionLogout(t *testing.T) {
 	if res.StatusCode != 200 || res.Header.Get("Location") != "" || strings.Contains(adminPage, `class="auth-form"`) {
 		t.Fatalf("authenticated / returned status %d location %q", res.StatusCode, res.Header.Get("Location"))
 	}
+	for _, link := range faviconLinks {
+		if !strings.Contains(adminPage, link) {
+			t.Errorf("management page missing %s", link)
+		}
+	}
+	checkFavicons(cookieHeader)
 	for _, link := range []string{
 		`action="/logout"`, `href="/settings"`, `href="/nodes/new"`,
 		`href="/download/home/index.html"`, `href="/download/home/surge.conf"`,

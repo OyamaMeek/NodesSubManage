@@ -221,7 +221,7 @@ if (detailsDialog) {
 
   for (const trigger of document.querySelectorAll(".node-details-trigger")) {
     trigger.closest("tr").addEventListener("click", async (event) => {
-      if (event.target.closest(".node-actions-cell")) {
+      if (event.target.closest(".node-actions-cell") || event.target.closest(".node-drag-cell")) {
         return;
       }
       pending?.abort();
@@ -276,7 +276,7 @@ if (detailsDialog) {
       });
       if (response.status === 204) {
         const location = new URL(window.location.href);
-        for (const notice of ["nodes_saved", "node_deleted", "group_updated", "folder_updated"]) {
+        for (const notice of ["nodes_saved", "node_deleted", "group_updated", "folder_updated", "test_url_updated"]) {
           location.searchParams.delete(notice);
         }
         location.searchParams.set("node_updated", "1");
@@ -370,6 +370,236 @@ if (folderDialog) {
   });
 }
 
+const nodeCopyNotice = document.querySelector("#node-copy-notice");
+const nodeLinkDialog = document.querySelector("#node-link-dialog");
+let nodeCopyTimer = 0;
+
+const showNodeCopyNotice = (message, isError) => {
+  if (!nodeCopyNotice) {
+    return;
+  }
+  nodeCopyNotice.textContent = message;
+  nodeCopyNotice.classList.toggle("error", isError);
+  nodeCopyNotice.classList.toggle("success", !isError);
+  nodeCopyNotice.setAttribute("role", isError ? "alert" : "status");
+  nodeCopyNotice.setAttribute("aria-live", isError ? "assertive" : "polite");
+  nodeCopyNotice.hidden = false;
+  if (nodeCopyTimer) {
+    window.clearTimeout(nodeCopyTimer);
+  }
+  nodeCopyTimer = window.setTimeout(() => {
+    nodeCopyNotice.hidden = true;
+    nodeCopyTimer = 0;
+  }, isError ? 4500 : 3000);
+};
+
+const writeClipboardText = async (text) => {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // 浏览器禁止或非安全上下文时尝试降级复制。
+    }
+  }
+  const helper = document.createElement("textarea");
+  helper.value = text;
+  helper.readOnly = true;
+  helper.className = "clipboard-helper";
+  document.body.append(helper);
+  helper.focus();
+  helper.select();
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch {
+    copied = false;
+  }
+  helper.remove();
+  return copied;
+};
+
+let linkDialogTrigger = null;
+if (nodeLinkDialog) {
+  const linkTitle = nodeLinkDialog.querySelector("#node-link-title");
+  const linkOutput = nodeLinkDialog.querySelector("#node-link-output");
+  nodeLinkDialog.querySelector("[data-link-select]").addEventListener("click", () => {
+    linkOutput.focus();
+    linkOutput.select();
+  });
+  nodeLinkDialog.querySelector("[data-link-close]").addEventListener("click", () => nodeLinkDialog.close());
+  nodeLinkDialog.addEventListener("click", (event) => {
+    if (event.target === nodeLinkDialog) {
+      nodeLinkDialog.close();
+    }
+  });
+  nodeLinkDialog.addEventListener("close", () => {
+    linkOutput.value = "";
+    if (linkDialogTrigger && linkDialogTrigger.isConnected) {
+      linkDialogTrigger.focus();
+    }
+    linkDialogTrigger = null;
+  });
+
+  for (const button of document.querySelectorAll("[data-copy-node-link]")) {
+    button.addEventListener("click", async () => {
+      const menu = button.closest(".node-actions-menu");
+      const trigger = menu?.querySelector("summary") || button;
+      if (menu) {
+        menu.open = false;
+        resetActionMenu(menu);
+      }
+      if (nodeCopyNotice) {
+        nodeCopyNotice.hidden = true;
+      }
+      if (nodeCopyTimer) {
+        window.clearTimeout(nodeCopyTimer);
+        nodeCopyTimer = 0;
+      }
+      const linkURL = button.dataset.copyNodeLink;
+      const nodeName = button.dataset.nodeName || "节点";
+      let fetchedLink = "";
+      let fetchFailure = "";
+      let redirected = false;
+      const loadLink = async () => {
+        const response = await fetch(linkURL, { cache: "no-store" });
+        if (response.status === 401) {
+          redirected = true;
+          window.location.replace("/login");
+          throw new Error("unauthorized");
+        }
+        if (!response.ok) {
+          const message = (await response.text()).trim();
+          fetchFailure = message || (response.status === 404 ? "节点已失效，请刷新列表。" : "无法生成节点链接。");
+          throw new Error(fetchFailure);
+        }
+        const data = await response.json();
+        if (!data || typeof data.link !== "string" || data.link === "") {
+          fetchFailure = "无法生成节点链接。";
+          throw new Error(fetchFailure);
+        }
+        fetchedLink = data.link;
+        return fetchedLink;
+      };
+
+      let copied = false;
+      const linkPromise = loadLink();
+      if (navigator.clipboard?.write && typeof ClipboardItem === "function") {
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              "text/plain": linkPromise.then((text) => new Blob([text], { type: "text/plain" })),
+            }),
+          ]);
+          copied = true;
+        } catch {
+          // 浏览器不支持异步 ClipboardItem 或剪贴板权限受限时转入下方处理。
+        }
+      }
+      if (!copied) {
+        try {
+          await linkPromise;
+        } catch {
+          // 失败信息已在 fetchFailure 或 redirected 中记录。
+        }
+      }
+      if (redirected) {
+        return;
+      }
+      if (fetchFailure) {
+        showNodeCopyNotice(fetchFailure, true);
+        if (trigger && trigger.isConnected) {
+          trigger.focus();
+        }
+        return;
+      }
+      if (!fetchedLink) {
+        showNodeCopyNotice("无法连接服务，请重试。", true);
+        if (trigger && trigger.isConnected) {
+          trigger.focus();
+        }
+        return;
+      }
+      if (!copied) {
+        copied = await writeClipboardText(fetchedLink);
+      }
+      if (copied) {
+        showNodeCopyNotice(`已复制「${nodeName}」的节点链接。`, false);
+        if (trigger && trigger.isConnected) {
+          trigger.focus();
+        }
+        return;
+      }
+      linkDialogTrigger = trigger;
+      linkTitle.textContent = `复制节点链接：${nodeName}`;
+      linkOutput.value = fetchedLink;
+      nodeLinkDialog.showModal();
+      linkOutput.focus();
+      linkOutput.select();
+    });
+  }
+}
+
+const surgeTestURLDialog = document.querySelector("#node-surge-test-url-dialog");
+if (surgeTestURLDialog) {
+  const form = surgeTestURLDialog.querySelector("form");
+  const nodeLabel = surgeTestURLDialog.querySelector("#surge-test-url-node");
+  const urlInput = surgeTestURLDialog.querySelector("#surge-test-url-input");
+  const urlHint = surgeTestURLDialog.querySelector("#surge-test-url-hint");
+  const nodeToken = surgeTestURLDialog.querySelector("input[name=node_token]");
+  const resetButton = surgeTestURLDialog.querySelector("[data-surge-test-url-reset]");
+  let lastTrigger = null;
+
+  for (const button of document.querySelectorAll("[data-surge-test-url-token]")) {
+    button.addEventListener("click", () => {
+      const menu = button.closest(".node-actions-menu");
+      lastTrigger = menu?.querySelector("summary") || button;
+      if (menu) {
+        menu.open = false;
+        resetActionMenu(menu);
+      }
+      const current = button.dataset.currentSurgeTestUrl || "";
+      const defaultURL = button.dataset.defaultSurgeTestUrl || "";
+      const defaultSource = button.dataset.defaultSurgeTestUrlSource || "";
+      nodeLabel.textContent = button.dataset.nodeName;
+      nodeToken.value = button.dataset.surgeTestUrlToken;
+      urlInput.value = current;
+      urlInput.placeholder = defaultURL || "https://www.gstatic.com/generate_204";
+      if (defaultSource === "sakura" && defaultURL) {
+        urlHint.textContent = `当前默认按 Sakura 规则使用 ${defaultURL}；填写新地址将覆盖，留空并保存即恢复默认。`;
+      } else if (defaultSource === "native" && defaultURL) {
+        urlHint.textContent = `当前默认使用节点原配置中的 ${defaultURL}；填写新地址将覆盖，留空并保存即恢复默认。`;
+      } else {
+        urlHint.textContent = "当前默认跟随 Surge 全局 proxy-test-url；支持 HTTP 或 HTTPS 地址，留空并保存即恢复默认。";
+      }
+      if (resetButton) {
+        resetButton.hidden = current === "";
+      }
+      surgeTestURLDialog.showModal();
+    });
+  }
+
+  if (resetButton) {
+    resetButton.addEventListener("click", () => {
+      urlInput.value = "";
+      form.requestSubmit();
+    });
+  }
+  surgeTestURLDialog.querySelector("[data-surge-test-url-cancel]").addEventListener("click", () => {
+    surgeTestURLDialog.close();
+  });
+  surgeTestURLDialog.addEventListener("click", (event) => {
+    if (event.target === surgeTestURLDialog) {
+      surgeTestURLDialog.close();
+    }
+  });
+  surgeTestURLDialog.addEventListener("close", () => {
+    if (lastTrigger && lastTrigger.isConnected) {
+      lastTrigger.focus();
+    }
+  });
+}
+
 const groupDialog = document.querySelector("#node-group-dialog");
 if (groupDialog) {
   const groupLabel = groupDialog.querySelector("#destination-group-label");
@@ -398,6 +628,350 @@ if (groupDialog) {
   });
   groupDialog.addEventListener("close", () => {
     lastTrigger?.focus();
+  });
+}
+
+const sortState = document.querySelector("#node-sort-state");
+const sortableBody = document.querySelector(".node-table-sortable tbody");
+if (sortState && sortableBody) {
+  const sortProfile = sortState.dataset.profile || "";
+  const sortFilter = sortState.dataset.filter || "";
+  let fullOrder = [...sortState.querySelectorAll("[data-full-order-token]")].map((el) => el.dataset.fullOrderToken);
+  let saveQueue = Promise.resolve();
+
+  const collectVisibleTokens = () =>
+    [...sortableBody.querySelectorAll("[data-sort-token]")].map((el) => el.dataset.sortToken);
+
+  const mergeVisibleIntoFull = (baseOrder, visibleTokens) => {
+    const visibleSet = new Set(visibleTokens);
+    const merged = [...baseOrder];
+    let cursor = 0;
+    for (let i = 0; i < merged.length; i++) {
+      if (visibleSet.has(merged[i]) && cursor < visibleTokens.length) {
+        merged[i] = visibleTokens[cursor++];
+      }
+    }
+    while (cursor < visibleTokens.length) {
+      merged.push(visibleTokens[cursor++]);
+    }
+    return merged;
+  };
+
+  const getFolderMembers = (folderId) =>
+    [...sortableBody.querySelectorAll(`tr[data-folder-member="${folderId}"]`)];
+
+  const getUnit = (row) => {
+    if (row.classList.contains("node-folder-row")) {
+      const folderId = row.querySelector("[data-drag-folder]")?.dataset.dragFolder || "";
+      return { kind: "top", lead: row, rows: [row, ...getFolderMembers(folderId)], folderId };
+    }
+    if (row.dataset.folderMember) {
+      return { kind: "member", lead: row, rows: [row], folderId: row.dataset.folderMember };
+    }
+    return { kind: "top", lead: row, rows: [row], folderId: "" };
+  };
+
+  const getTopLevelUnits = () => {
+    const units = [];
+    for (const row of sortableBody.children) {
+      if (row.dataset.folderMember) {
+        continue;
+      }
+      units.push(getUnit(row));
+    }
+    return units;
+  };
+
+  const moveRowsBefore = (rows, refNode) => {
+    if (rows.length === 0) {
+      return;
+    }
+    if (rows[rows.length - 1].nextElementSibling === refNode) {
+      return;
+    }
+    for (const row of rows) {
+      sortableBody.insertBefore(row, refNode);
+    }
+  };
+
+  const restoreRows = (snapshot) => {
+    for (const row of snapshot) {
+      sortableBody.append(row);
+    }
+  };
+
+  const persistCurrentOrder = (previousSnapshot, previousFullOrder, previousVisibleTokens) => {
+    const visibleTokens = collectVisibleTokens();
+    if (
+      visibleTokens.length === previousVisibleTokens.length &&
+      visibleTokens.every((token, index) => token === previousVisibleTokens[index])
+    ) {
+      return;
+    }
+    const nextFullOrder = mergeVisibleIntoFull(fullOrder, visibleTokens);
+    fullOrder = nextFullOrder;
+    const params = new URLSearchParams();
+    params.set("profile", sortProfile);
+    params.set("mode", "custom");
+    if (sortFilter) {
+      params.set("filter", sortFilter);
+    }
+    for (const token of nextFullOrder) {
+      params.append("order", token);
+    }
+
+    saveQueue = saveQueue.then(async () => {
+      try {
+        const response = await fetch("/nodes/sort", {
+          method: "POST",
+          body: params,
+          headers: {
+            "X-Requested-With": "fetch",
+            Accept: "application/json",
+          },
+        });
+        if (response.status === 401) {
+          window.location.replace("/login");
+          return;
+        }
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        showNodeCopyNotice("节点排序已保存。", false);
+      } catch {
+        fullOrder = previousFullOrder;
+        restoreRows(previousSnapshot);
+        showNodeCopyNotice("无法保存节点排序，请刷新后重试。", true);
+      }
+    });
+  };
+
+  let activeDrag = null;
+
+  const unitRect = (unit) => {
+    const top = unit.lead.getBoundingClientRect().top;
+    let bottom = unit.lead.getBoundingClientRect().bottom;
+    for (let i = unit.rows.length - 1; i >= 1; i--) {
+      if (!unit.rows[i].hidden) {
+        bottom = unit.rows[i].getBoundingClientRect().bottom;
+        break;
+      }
+    }
+    return { top, bottom };
+  };
+
+  const repositionDragged = (clientY) => {
+    if (!activeDrag) {
+      return;
+    }
+    const { unit } = activeDrag;
+    if (unit.kind === "member") {
+      const siblings = getFolderMembers(unit.folderId).filter((row) => row !== unit.lead);
+      if (siblings.length === 0) {
+        return;
+      }
+      let targetRef = siblings[siblings.length - 1].nextElementSibling;
+      for (const sibling of siblings) {
+        const rect = sibling.getBoundingClientRect();
+        if (clientY < rect.top + rect.height / 2) {
+          targetRef = sibling;
+          break;
+        }
+      }
+      if (targetRef === unit.lead) {
+        return;
+      }
+      moveRowsBefore(unit.rows, targetRef);
+      return;
+    }
+
+    const others = getTopLevelUnits().filter((candidate) => candidate.lead !== unit.lead);
+    if (others.length === 0) {
+      return;
+    }
+    let targetRef = null;
+    for (const candidate of others) {
+      const rect = unitRect(candidate);
+      if (clientY < (rect.top + rect.bottom) / 2) {
+        targetRef = candidate.lead;
+        break;
+      }
+    }
+    moveRowsBefore(unit.rows, targetRef);
+  };
+
+  const tickAutoScroll = () => {
+    if (!activeDrag) {
+      return;
+    }
+    const edgeZone = 96;
+    const y = activeDrag.clientY;
+    let delta = 0;
+    if (y < edgeZone) {
+      const ratio = Math.min(1.5, (edgeZone - y) / edgeZone);
+      delta = -Math.round(5 + ratio * 18);
+    } else if (y > window.innerHeight - edgeZone) {
+      const ratio = Math.min(1.5, (y - (window.innerHeight - edgeZone)) / edgeZone);
+      delta = Math.round(5 + ratio * 18);
+    }
+    if (delta !== 0) {
+      const before = window.scrollY;
+      window.scrollBy(0, delta);
+      if (window.scrollY !== before) {
+        repositionDragged(y);
+      }
+    }
+    activeDrag.rafId = window.requestAnimationFrame(tickAutoScroll);
+  };
+
+  const endDrag = (cancelled) => {
+    if (!activeDrag) {
+      return;
+    }
+    const drag = activeDrag;
+    activeDrag = null;
+    if (drag.rafId) {
+      window.cancelAnimationFrame(drag.rafId);
+    }
+    if (drag.handle.hasPointerCapture?.(drag.pointerId)) {
+      drag.handle.releasePointerCapture(drag.pointerId);
+    }
+    document.body.classList.remove("is-sorting");
+    sortableBody.classList.remove("is-sorting");
+    for (const row of drag.unit.rows) {
+      row.classList.remove("is-dragging");
+    }
+    if (drag.wasExpanded) {
+      const members = drag.unit.rows.slice(1);
+      for (const row of members) {
+        row.hidden = false;
+      }
+    }
+    if (cancelled) {
+      restoreRows(drag.snapshot);
+      return;
+    }
+    persistCurrentOrder(drag.snapshot, drag.previousFullOrder, drag.previousVisibleTokens);
+  };
+
+  sortableBody.addEventListener("pointerdown", (event) => {
+    const handle = event.target.closest(".node-drag-handle");
+    if (!handle || (event.pointerType === "mouse" && event.button !== 0)) {
+      return;
+    }
+    const row = handle.closest("tr");
+    if (!row) {
+      return;
+    }
+    event.preventDefault();
+    closeActionMenus();
+    if (exportMenu && exportMenu.open) {
+      exportMenu.open = false;
+    }
+    const unit = getUnit(row);
+    const snapshot = [...sortableBody.children];
+    const previousFullOrder = [...fullOrder];
+    const previousVisibleTokens = collectVisibleTokens();
+    let wasExpanded = false;
+    if (row.classList.contains("node-folder-row")) {
+      const trigger = row.querySelector(".node-folder-trigger");
+      if (trigger && trigger.getAttribute("aria-expanded") === "true") {
+        wasExpanded = true;
+        for (const member of unit.rows.slice(1)) {
+          member.hidden = true;
+        }
+      }
+    }
+    document.body.classList.add("is-sorting");
+    sortableBody.classList.add("is-sorting");
+    for (const item of unit.rows) {
+      item.classList.add("is-dragging");
+    }
+    handle.setPointerCapture?.(event.pointerId);
+    activeDrag = {
+      handle,
+      pointerId: event.pointerId,
+      unit,
+      snapshot,
+      previousFullOrder,
+      previousVisibleTokens,
+      wasExpanded,
+      clientY: event.clientY,
+      rafId: 0,
+    };
+    activeDrag.rafId = window.requestAnimationFrame(tickAutoScroll);
+  });
+
+  sortableBody.addEventListener("pointermove", (event) => {
+    if (!activeDrag || event.pointerId !== activeDrag.pointerId) {
+      return;
+    }
+    activeDrag.clientY = event.clientY;
+    repositionDragged(event.clientY);
+  });
+
+  sortableBody.addEventListener("pointerup", (event) => {
+    if (!activeDrag || event.pointerId !== activeDrag.pointerId) {
+      return;
+    }
+    endDrag(false);
+  });
+
+  sortableBody.addEventListener("pointercancel", (event) => {
+    if (!activeDrag || event.pointerId !== activeDrag.pointerId) {
+      return;
+    }
+    endDrag(true);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && activeDrag) {
+      event.preventDefault();
+      endDrag(true);
+    }
+  });
+
+  sortableBody.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
+      return;
+    }
+    const handle = event.target.closest(".node-drag-handle");
+    if (!handle) {
+      return;
+    }
+    const row = handle.closest("tr");
+    if (!row) {
+      return;
+    }
+    event.preventDefault();
+    const unit = getUnit(row);
+    const snapshot = [...sortableBody.children];
+    const previousFullOrder = [...fullOrder];
+    const previousVisibleTokens = collectVisibleTokens();
+    if (unit.kind === "member") {
+      const siblings = getFolderMembers(unit.folderId);
+      const index = siblings.indexOf(unit.lead);
+      if (event.key === "ArrowUp" && index > 0) {
+        moveRowsBefore(unit.rows, siblings[index - 1]);
+      } else if (event.key === "ArrowDown" && index >= 0 && index < siblings.length - 1) {
+        moveRowsBefore(unit.rows, siblings[index + 1].nextElementSibling);
+      } else {
+        return;
+      }
+    } else {
+      const units = getTopLevelUnits();
+      const index = units.findIndex((item) => item.lead === unit.lead);
+      if (event.key === "ArrowUp" && index > 0) {
+        moveRowsBefore(unit.rows, units[index - 1].lead);
+      } else if (event.key === "ArrowDown" && index >= 0 && index < units.length - 1) {
+        const nextUnit = units[index + 1];
+        moveRowsBefore(unit.rows, nextUnit.rows[nextUnit.rows.length - 1].nextElementSibling);
+      } else {
+        return;
+      }
+    }
+    handle.focus();
+    persistCurrentOrder(snapshot, previousFullOrder, previousVisibleTokens);
   });
 }
 

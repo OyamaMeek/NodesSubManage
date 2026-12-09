@@ -475,15 +475,44 @@ func TestAdminNodeRowActionsMenu(t *testing.T) {
 			t.Fatalf("%s actions menu is missing the 分组 action", name)
 		}
 		if strings.Contains(beforeMenu, "data-folder-token=") || strings.Contains(beforeMenu, "data-delete-token=") ||
-			strings.Contains(afterMenu, "data-folder-token=") || strings.Contains(afterMenu, "data-delete-token=") {
-			t.Fatalf("%s still renders folder or delete controls outside the actions menu", name)
+			strings.Contains(beforeMenu, "data-copy-node-link=") || strings.Contains(beforeMenu, "data-surge-test-url-token=") ||
+			strings.Contains(afterMenu, "data-folder-token=") || strings.Contains(afterMenu, "data-delete-token=") ||
+			strings.Contains(afterMenu, "data-copy-node-link=") || strings.Contains(afterMenu, "data-surge-test-url-token=") {
+			t.Fatalf("%s still renders node actions outside the actions menu", name)
 		}
 		if !strings.Contains(menu, "<span>操作</span>") ||
+			!strings.Contains(menu, `data-copy-node-link="/nodes/link/demo/0/`) ||
+			!strings.Contains(menu, `>复制链接</button>`) ||
+			!strings.Contains(menu, `aria-controls="node-surge-test-url-dialog"`) ||
+			!strings.Contains(menu, `data-surge-test-url-token="`) ||
+			!strings.Contains(menu, `>Surge 测速地址</button>`) ||
 			!strings.Contains(menu, `aria-controls="node-folder-dialog"`) ||
 			!strings.Contains(menu, `data-folder-token="`) ||
 			!strings.Contains(menu, `aria-controls="node-delete-dialog"`) ||
 			!strings.Contains(menu, `data-delete-token="`) {
-			t.Fatalf("%s actions menu is missing the 操作 trigger, folder action, or delete action: %s", name, menu)
+			t.Fatalf("%s actions menu is missing expected actions: %s", name, menu)
 		}
+		if strings.HasPrefix(name, "JP-Sakura") {
+			if !strings.Contains(menu, `data-default-surge-test-url="https://www.gstatic.com/generate_204"`) ||
+				!strings.Contains(menu, `data-default-surge-test-url-source="sakura"`) {
+				t.Fatalf("%s actions menu is missing Sakura default Surge test URL metadata: %s", name, menu)
+			}
+		}
+	}
+	for _, want := range []string{
+		`id="node-surge-test-url-dialog"`, `action="/nodes/surge-test-url"`, `id="node-link-dialog"`, `id="node-copy-notice"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("home page missing %s", want)
+		}
+	}
+	token := nodeFolderTestToken(t, page, "Standalone")
+	res, _ := requestNodeFolderTest(t, server, "POST", "/nodes/surge-test-url", url.Values{
+		"node_token": {token}, "test_url": {"http://cp.cloudflare.com/generate_204"},
+	}, http.StatusSeeOther)
+	_, updated := requestNodeFolderTest(t, server, "GET", res.Header.Get("Location"), nil, http.StatusOK)
+	if !strings.Contains(updated, "Surge 测速地址已更新。") ||
+		!strings.Contains(nodeFolderTestRow(t, updated, "Standalone"), `data-current-surge-test-url="http://cp.cloudflare.com/generate_204"`) {
+		t.Fatal("home page did not show updated Surge test URL notice or attribute")
 	}
 }

@@ -764,3 +764,22 @@
 - **Git 提交** `75e752b622f6d6880c579931787e6e37ac4a5de6 docs(deploy): record JP-Sakura rollout`。
 
 ---
+
+## [2026-12-09 20:19] 节点列表直接拖拽排序、复制链接、Surge 测速地址与标签页图标
+
+- **需求/问题描述**
+  > 支持设置导出的排序并直接在节点列表左侧拖动排序（拖近边缘时自动滚动，去掉独立排序按钮），同时纳入此前已上线验证的复制节点分享链接、单节点 Surge 测速地址、全部 Sakura 测速规则及浏览器标签页图标。
+
+- **实际实现的功能与改动**
+  - 新增 `node_sort.go`、`node_sort_test.go` 与 `POST /nodes/sort`：按订阅方案持久化排序设置（`settings.NodeSort`），默认按添加顺序排列；主节点列表左侧新增 `⋮⋮` 拖动手柄，支持文件夹整块拖动、独立节点拖动与文件夹成员拖动，基于 Pointer Events 与 `requestAnimationFrame` 实现接近视口顶部/底部自动平滑滚动，松手后通过 `fetch` 异步保存并同步生效于节点列表、Clash/Surge 下载、内置订阅和 CLI 导出。
+  - 新增 `node_link.go`、`node_link_test.go` 与 `GET /nodes/link/{profile}/{source}/{key}`，支持按需复制各主流协议分享链接且列表 HTML 不暴露凭据；新增 `node_surge_test_url.go`、`POST /nodes/surge-test-url` 及全部 Sakura 节点/文件夹测速地址匹配。
+  - 新增管理页与登录页浏览器标签页图标（`web/favicon.svg`、`web/favicon.ico`）。
+  - 全部设置纳入校验、并发深拷贝、删除清理和 JSON 备份导出/恢复（兼容旧备份）。发布检出通过 `node --check web/admin.js web/login.js`、`go vet ./...`、定向竞态测试与全量 `go test -count=1 ./...`，并已在 HK-AK 完成隔离验证与正式切换（`v0.0.17+ak.20261209.drag`，SHA-256 `5cbb381276a27a8c9475f339297f324d2a04fb73faea2854351dbb6bfedd2573`）。
+
+- **涉及文件**
+  - `node_sort.go`、`node_sort_test.go`、`node_link.go`、`node_link_test.go`、`node_surge_test_url.go`、`surge_test_url_test.go`
+  - `admin.go`、`admin_test.go`、`app.go`、`backup.go`、`node_flags.go`、`node_folders_test.go`、`nodes.go`、`settings.go`、`surge.go`
+  - `web/admin.html`、`web/admin.js`、`web/admin.css`、`web/login.html`、`web/favicon.svg`、`web/favicon.ico`
+  - `README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+---

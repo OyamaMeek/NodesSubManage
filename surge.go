@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"gopkg.in/ini.v1"
 )
@@ -33,20 +36,62 @@ var protocolOptions = map[string][]optionName{
 	"socks5":    {{"username", "username"}, {"password", "password"}, {"udp", "udp-relay"}},
 }
 
-func surgeTestURL(n node) string {
-	const sakura = "JP-Sakura"
-	const address = "https://www.gstatic.com/generate_204"
-	if strings.Contains(n.name(), sakura) {
-		return address
+func containsSakura(text string) bool {
+	return strings.Contains(strings.ToLower(text), "sakura")
+}
+
+func validSurgeTestURL(raw string) bool {
+	if raw == "" || raw != strings.TrimSpace(raw) || len(raw) > 2048 || !utf8.ValidString(raw) ||
+		strings.ContainsAny(raw, `#,;"\`) || strings.ContainsFunc(raw, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.IsSpace(r)
+	}) {
+		return false
 	}
-	folder := ""
+	u, err := url.Parse(raw)
+	return err == nil && httpURL(u) && u.Fragment == ""
+}
+
+func nativeSurgeTestURL(n node) string {
+	var address string
+	if len(n.surgeFields) >= 3 {
+		for _, field := range n.surgeFields[3:] {
+			key, value, ok := strings.Cut(field, "=")
+			if ok && strings.EqualFold(strings.TrimSpace(key), "test-url") {
+				address = unquoteSurge(strings.TrimSpace(value))
+			}
+		}
+	}
+	return address
+}
+
+const sakuraSurgeTestAddress = "https://www.gstatic.com/generate_204"
+
+func usesSakuraTestURL(n node) bool {
+	if containsSakura(n.name()) {
+		return true
+	}
 	if n.folderOverride != nil {
-		folder = *n.folderOverride
-	} else {
-		folder = autoNodeFolder(n.name())
+		return containsSakura(*n.folderOverride)
 	}
-	if folder == sakura {
-		return address
+	return containsSakura(autoNodeFolder(n.name()))
+}
+
+func defaultSurgeTestURL(n node) (string, string) {
+	if usesSakuraTestURL(n) {
+		return sakuraSurgeTestAddress, "sakura"
+	}
+	if address := nativeSurgeTestURL(n); address != "" {
+		return address, "native"
+	}
+	return "", ""
+}
+
+func surgeTestURL(n node) string {
+	if n.surgeTestURLOverride != "" {
+		return n.surgeTestURLOverride
+	}
+	if usesSakuraTestURL(n) {
+		return sakuraSurgeTestAddress
 	}
 	return ""
 }
@@ -56,12 +101,16 @@ func surgeProxy(n node) (string, error) {
 	if len(n.surgeFields) != 0 {
 		fields := n.surgeFields
 		if testURL != "" {
+			quoted, err := quoteSurge(testURL)
+			if err != nil {
+				return "", err
+			}
 			fields = slices.Clone(fields)
 			options := slices.DeleteFunc(fields[3:], func(field string) bool {
 				key, _, ok := strings.Cut(field, "=")
 				return ok && strings.EqualFold(strings.TrimSpace(key), "test-url")
 			})
-			fields = append(fields[:3+len(options)], "test-url="+testURL)
+			fields = append(fields[:3+len(options)], "test-url="+quoted)
 		}
 		return strings.Join(fields, ", "), nil
 	}
@@ -550,7 +599,8 @@ func quoteSurge(value string) (string, error) {
 	if strings.ContainsAny(value, "\r\n\x00") {
 		return "", unsupportedNode
 	}
-	if value != strings.TrimSpace(value) || strings.ContainsAny(value, `,;#"\`) || strings.Contains(value, " //") {
+	if value != strings.TrimSpace(value) || strings.ContainsAny(value, `,;#"\`) || strings.Contains(value, " //") ||
+		strings.HasPrefix(value, "'") || strings.Contains(value, "='") {
 		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value) + `"`, nil
 	}
 	return value, nil

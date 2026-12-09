@@ -40,10 +40,51 @@ var nodeFlagRules = []struct {
 	{"🇨🇳", regexp.MustCompile(`(?i)\b(?:cn|chn|sha|pvg|pek|szx)\d*\b|china|shanghai|beijing|guangzhou|shenzhen|中国|中國|上海|北京|广州|廣州|深圳|杭州`)},
 }
 
-func addNodeFlag(name string) string {
+func leadingFlag(name string) (string, string, bool) {
 	first, size := utf8.DecodeRuneInString(name)
-	second, _ := utf8.DecodeRuneInString(name[size:])
-	if '🇦' <= first && first <= '🇿' && '🇦' <= second && second <= '🇿' {
+	if first < '🇦' || first > '🇿' {
+		return "", name, false
+	}
+	second, secondSize := utf8.DecodeRuneInString(name[size:])
+	if second < '🇦' || second > '🇿' {
+		return "", name, false
+	}
+	end := size + secondSize
+	return name[:end], strings.TrimSpace(name[end:]), true
+}
+
+func stripLeadingFlag(name string) string {
+	trimmed := strings.TrimSpace(name)
+	if _, rest, ok := leadingFlag(trimmed); ok && rest != "" {
+		return rest
+	}
+	return trimmed
+}
+
+func nodeRegionRank(name string) int {
+	trimmed := strings.TrimSpace(name)
+	if flag, _, ok := leadingFlag(trimmed); ok {
+		for i, rule := range nodeFlagRules {
+			if rule.flag == flag {
+				return i
+			}
+		}
+	}
+	matchName := strings.ReplaceAll(name, "_", " ")
+	rank, firstMatch := len(nodeFlagRules), len(matchName)
+	for i, rule := range nodeFlagRules {
+		if match := rule.name.FindStringIndex(matchName); match != nil && match[0] < firstMatch {
+			rank, firstMatch = i, match[0]
+			if firstMatch == 0 {
+				break
+			}
+		}
+	}
+	return rank
+}
+
+func addNodeFlag(name string) string {
+	if _, _, ok := leadingFlag(name); ok {
 		return name
 	}
 	matchName := strings.ReplaceAll(name, "_", " ")
