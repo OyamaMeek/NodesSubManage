@@ -799,3 +799,18 @@
 - **Git 提交**：`8d7d048c27e1dd182160896ffb92bcedb44165fe fix(surge): export IPv6 proxy hosts without brackets`
 
 ---
+
+## [2026-12-27 16:33] 调整 CI 全量竞态测试时限
+
+- **需求/问题描述**
+  > Surge 修复的 CI 运行 `52080698650` 在 600 秒触发 Go 测试超时。本机全量竞态测试耗时 599.538 秒。
+
+- **实际实现的功能与改动**
+  - 将 CI 的 Go 测试时限设置为 20 分钟，保留全部测试、竞态检查和单次执行设置。
+
+- **涉及文件**
+  - `.github/workflows/ci.yml`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---
