@@ -791,11 +791,11 @@
 
 - **实际实现的功能与改动**
   - 从分享链接和 Clash 转换节点或重新导出原生 Surge 节点时，主机字段直接写入 IPv6 地址，端口单独保留。源节点与分享链接格式保持不变。
-  - 用示例 SS 2022 节点复现错误，修复后 CLI 导出通过 `surge-cli --check`，Clash 导出逐字节一致。Go 全量测试、定向竞态测试、`go vet ./...`、macOS 和 Linux amd64、arm64 构建通过。
+  - 用示例 SS 2022 节点复现错误，修复后 CLI 导出通过 `surge-cli --check`，Clash 导出逐字节一致。Go 全量测试、`go test -race -count=1 ./...`、`go vet ./...`、macOS 和 Linux amd64、arm64 构建通过。
 
 - **涉及文件**
   - `surge.go`、`app_test.go`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`8d7d048c27e1dd182160896ffb92bcedb44165fe fix(surge): export IPv6 proxy hosts without brackets`
 
 ---
