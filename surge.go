@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net"
 	"net/url"
 	"slices"
 	"strconv"
@@ -100,12 +99,19 @@ func surgeProxy(n node) (string, error) {
 	testURL := surgeTestURL(n)
 	if len(n.surgeFields) != 0 {
 		fields := n.surgeFields
+		server := stringValue(n.values["server"])
+		normalizeIPv6 := strings.Contains(server, ":") && fields[1] != server
+		if normalizeIPv6 || testURL != "" {
+			fields = slices.Clone(fields)
+		}
+		if normalizeIPv6 {
+			fields[1] = server
+		}
 		if testURL != "" {
 			quoted, err := quoteSurge(testURL)
 			if err != nil {
 				return "", err
 			}
-			fields = slices.Clone(fields)
 			options := slices.DeleteFunc(fields[3:], func(field string) bool {
 				key, _, ok := strings.Cut(field, "=")
 				return ok && strings.EqualFold(strings.TrimSpace(key), "test-url")
@@ -241,9 +247,6 @@ func surgeProxy(n node) (string, error) {
 	}
 	if len(pending) != 0 {
 		return "", unsupportedNode
-	}
-	if net.ParseIP(server) != nil && strings.Contains(server, ":") {
-		server = "[" + server + "]"
 	}
 	parts := []string{surgeKind, server, port}
 	for _, key := range slices.Sorted(maps.Keys(options)) {

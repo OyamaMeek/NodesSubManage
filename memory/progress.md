@@ -1,5 +1,11 @@
 # 进度
 
+## Surge 代理的 IPv6 地址
+
+- [x] 用示例 SS 2022 节点复现 Surge 的 hostname 错误，确认分享链接、Clash、原生 Surge 三项回归测试在修复前失败。
+- [x] 将独立主机字段写为裸 IPv6 地址，保留分享链接中的方括号及源节点字段。示例 Clash 导出逐字节一致。
+- [x] 实际 CLI 导出通过 Surge 离线校验，Go 全量测试、定向竞态测试、静态检查及 macOS、Linux 双架构构建通过。
+
 ## 节点拖拽排序、复制链接、单节点 Surge 测速地址与标签页图标
 
 - [x] 实现节点排序（`node_sort.go`、`node_sort_test.go`）与主列表左侧直接拖动排序（支持文件夹整块拖动、独立节点与文件夹成员拖动、边缘自动滚动及 `POST /nodes/sort` 异步 JSON 保存），同步作用于列表与 Clash/Surge/订阅/CLI 导出。

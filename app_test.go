@@ -296,6 +296,36 @@ func TestShadowsocksAcceptsStandardBase64UserInfo(t *testing.T) {
 	}
 }
 
+func TestSurgeIPv6ProxyHost(t *testing.T) {
+	const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	const options = "encrypt-method=2022-blake3-aes-256-gcm, password=" + key + ", udp-relay=true"
+	for _, tc := range []struct{ name, input, want string }{
+		{"link", "ss://2022-blake3-aes-256-gcm:" + key + "@[2001:db8::1]:28467#Example", "ss, 2001:db8::1, 28467, " + options},
+		{"clash", "proxies:\n  - {name: Example, type: http, server: '2001:db8::1', port: 28467}", "http, 2001:db8::1, 28467"},
+		{"native", "[Proxy]\nExample = ss, [2001:db8::1], 28467, " + options, "ss, 2001:db8::1, 28467, " + options},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nodes, skipped, err := parseNodes([]byte(tc.input))
+			if err != nil || skipped != 0 || len(nodes) != 1 {
+				t.Fatalf("parseNodes: %d nodes, %d skipped, %v", len(nodes), skipped, err)
+			}
+			n := nodes[0]
+			original := slices.Clone(n.surgeFields)
+			got, err := surgeProxy(n)
+			if err != nil || got != tc.want {
+				t.Errorf("surgeProxy = %q, %v, want %q", got, err, tc.want)
+			}
+			if !slices.Equal(original, n.surgeFields) || n.values["server"] != "2001:db8::1" {
+				t.Error("Surge export changed the source node")
+			}
+			link, err := formatNodeLink(n)
+			if err != nil || !strings.Contains(link, "[2001:db8::1]:28467") {
+				t.Errorf("invalid IPv6 share link: %q, %v", link, err)
+			}
+		})
+	}
+}
+
 func TestSurgeNativeCredentialsRoundTrip(t *testing.T) {
 	input := `[Proxy]
 Native = trojan, 192.0.2.8, 443, password="example, with \"quotes\"", sni=example.com, alpn="h2,http/1.1"
