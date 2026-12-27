@@ -807,10 +807,11 @@
 
 - **实际实现的功能与改动**
   - 将 CI 的 Go 测试时限设置为 20 分钟，保留全部测试、竞态检查和单次执行设置。
+  - 工作流 YAML 校验和本机定向竞态测试通过。GitHub Actions 运行 `52082083922` 的安装测试、全量竞态测试、静态检查、构建和发布均通过，已核对 `v0.0.18` 指向本次提交。
 
 - **涉及文件**
   - `.github/workflows/ci.yml`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`391f9655e0e120f2bfa9b76358478a84277f02be chore(ci): allow 20 minutes for Go race tests`
 
 ---
