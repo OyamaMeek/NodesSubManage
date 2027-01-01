@@ -28,6 +28,7 @@ func (a *app) exportData(w http.ResponseWriter, _ *http.Request) {
 	}
 	backup := dataBackup{Version: backupVersion, profileConfig: state.config}
 	backup.Settings.ImportedNodes = backupProfiles(backup.Settings.ImportedNodes, state.profiles)
+	backup.Settings.NodeSubscriptions = backupProfiles(backup.Settings.NodeSubscriptions, state.profiles)
 	backup.Settings.DeletedNodes = backupProfiles(backup.Settings.DeletedNodes, state.profiles)
 	backup.Settings.NodeGroups = backupProfiles(backup.Settings.NodeGroups, state.profiles)
 	backup.Settings.NodeEdits = backupProfiles(backup.Settings.NodeEdits, state.profiles)
@@ -125,12 +126,28 @@ func (a *app) decodeBackup(reader io.Reader) (appState, error) {
 	if err := state.validateTokens(); err != nil {
 		return appState{}, fmt.Errorf("订阅令牌不可用（%w）。", err)
 	}
+	for name, subscriptions := range backup.Settings.NodeSubscriptions {
+		if _, ok := profiles[name]; !ok {
+			return appState{}, errors.New("备份中的上游订阅关联了未知订阅方案。")
+		}
+		for _, sub := range subscriptions {
+			if err := state.checkSubscription(name, sub); err != nil {
+				return appState{}, err
+			}
+		}
+	}
 	for name, links := range backup.Settings.ImportedNodes {
 		if _, ok := profiles[name]; !ok {
 			return appState{}, errors.New("备份中的手动节点关联了未知订阅方案。")
 		}
 		for _, link := range links {
-			if _, err := parseLink(link); err != nil {
+			var err error
+			if config, ok := strings.CutPrefix(link, surgeProxyHeader); ok {
+				_, err = (nodeEdit{Format: "Surge", Config: config}).parse()
+			} else {
+				_, err = parseLink(link)
+			}
+			if err != nil {
 				return appState{}, fmt.Errorf("订阅方案 %q 包含无法解析的手动节点。", name)
 			}
 		}

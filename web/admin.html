@@ -111,6 +111,7 @@
 
         {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
         {{if .Saved}}<p class="notice success" role="status">节点已保存，订阅已更新。</p>{{end}}
+        {{if .SubscriptionRemoved}}<p class="notice success" role="status">已移除上游订阅及其节点。</p>{{end}}
         {{if .NodeUpdated}}<p class="notice success" role="status">节点配置已更新。</p>{{end}}
         {{if .Deleted}}<p class="notice success" role="status">节点已删除。</p>{{end}}
         {{if .GroupUpdated}}<p class="notice success" role="status">节点分组已更新。</p>{{end}}
@@ -119,6 +120,29 @@
         {{if .SortUpdated}}<p class="notice success" role="status">节点排序已更新。</p>{{end}}
         {{if .UnavailableSources}}<p class="notice warning" role="status">{{.UnavailableSources}} 个来源无法读取。刷新此页可重试。</p>{{end}}
         <p class="copy-toast" id="node-copy-notice" role="status" aria-live="polite" hidden></p>
+
+        {{if .Subscriptions}}
+        <details class="sheet upstream-list"{{if .UnavailableSources}} open{{end}}>
+          <summary>已导入订阅 <span class="node-count">{{len .Subscriptions}} 个</span></summary>
+          {{range .Subscriptions}}
+          <div class="upstream-entry">
+            <div>
+              <strong>{{if .Name}}{{.Name}}{{else}}{{.Host}}{{end}}</strong>
+              <p class="hint">{{if .Name}}{{.Host}} · {{end}}分组 {{.Group}} · {{if .Unavailable}}无法读取上游{{else}}上游有 {{.Count}} 个节点{{end}}</p>
+            </div>
+            <details>
+              <summary class="button compact">移除订阅</summary>
+              <form action="/nodes/subscriptions/remove" method="post">
+                <input type="hidden" name="profile" value="{{$.Profile}}">
+                <input type="hidden" name="subscription_id" value="{{.ID}}">
+                <p class="hint">将移除此订阅的全部节点和本地修改，手动导入的节点会保留。</p>
+                <button class="button compact danger" name="confirm" value="1" type="submit">确认移除</button>
+              </form>
+            </details>
+          </div>
+          {{end}}
+        </details>
+        {{end}}
 
         <section class="ledger" id="nodes" aria-labelledby="nodes-title">
           <div class="ledger-head">
@@ -334,37 +358,52 @@
           </a>
           <div class="page-head-copy">
             <h1>新增节点</h1>
-            <p class="page-lead">{{if .NodeImport.Preview}}可修改节点名称。核对协议与服务器地址后保存。{{else}}按行粘贴分享链接，解析预览后再写入订阅。{{end}}</p>
+            <p class="page-lead">{{if .NodeImport.Subscription}}保存后，节点名称和配置会跟随上游更新。新节点自动加入所选分组。{{else if .NodeImport.Preview}}可修改节点名称。核对协议与服务器地址后保存。{{else}}选择导入方式，预览节点后再保存。{{end}}</p>
           </div>
         </header>
 
         {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
 
-        <section class="sheet" aria-label="节点分享链接">
+        <section class="sheet" aria-label="导入节点">
           {{if .NodeImport.Preview}}
           <div class="sheet-head">
             <div class="node-heading">
               <h2>预览节点</h2>
               <span class="node-count">{{len .NodeImport.Preview}} 个</span>
             </div>
-            <p class="hint inline-hint">将 {{len .NodeImport.Preview}} 个节点加入 {{if $multipleProfiles}}<strong>{{.Profile}}</strong>{{else}}订阅{{end}}。</p>
+            <p class="hint inline-hint">{{if .NodeImport.Subscription}}{{if .NodeImport.Subscription.Name}}来源 <strong>{{.NodeImport.Subscription.Name}}</strong> · {{end}}保存订阅地址{{else}}导入 {{len .NodeImport.Preview}} 个节点{{end}}{{if $multipleProfiles}}至 <strong>{{.Profile}}</strong>{{end}}{{if .NodeImport.Skipped}}，已跳过 {{.NodeImport.Skipped}} 个不支持的条目{{end}}。</p>
           </div>
           <form action="/nodes" method="post" autocomplete="off">
             {{if $multipleProfiles}}<input type="hidden" name="profile" value="{{.Profile}}">{{end}}
+            {{if .NodeImport.Mode}}
+            <input type="hidden" name="mode" value="{{.NodeImport.Mode}}">
+            <input type="hidden" name="import_data" value="{{.NodeImport.Data}}">
+            {{else}}
             <textarea name="links" hidden>{{.NodeImport.Links}}</textarea>
+            {{end}}
             <div class="table-scroll preview-table">{{template "node-table" .}}</div>
             <div class="import-form">
               {{template "import-group" .}}
               {{template "import-new-group" .NodeImport.NewGroup}}
               <div class="actions">
-                <button class="button primary" type="submit">保存节点</button>
+                <button class="button primary" type="submit">{{if .NodeImport.Subscription}}保存订阅{{else}}保存节点{{end}}</button>
+                {{if .NodeImport.Mode}}
+                <a class="button" href="/nodes/new?mode={{.NodeImport.Mode}}{{if $multipleProfiles}}&amp;profile={{.Profile}}{{end}}">重新选择</a>
+                {{else}}
                 <button class="button" type="submit" formaction="/nodes/preview" name="edit" value="1">返回修改</button>
+                {{end}}
                 <a class="button ghost" href="/{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">取消</a>
               </div>
             </div>
           </form>
           {{else}}
-          <form class="import-form" action="/nodes/preview" method="post" autocomplete="off">
+          <nav class="import-modes" aria-label="导入方式">
+            <a href="/nodes/new{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}"{{if not .NodeImport.Mode}} aria-current="page"{{end}}>分享链接</a>
+            <a href="/nodes/new?mode=subscription{{if and $multipleProfiles .Profile}}&amp;profile={{.Profile}}{{end}}"{{if eq .NodeImport.Mode "subscription"}} aria-current="page"{{end}}>导入订阅</a>
+            <a href="/nodes/new?mode=surge{{if and $multipleProfiles .Profile}}&amp;profile={{.Profile}}{{end}}"{{if eq .NodeImport.Mode "surge"}} aria-current="page"{{end}}>Surge 配置文件</a>
+          </nav>
+          <form class="import-form" action="/nodes/preview" method="post" autocomplete="off"{{if eq .NodeImport.Mode "surge"}} enctype="multipart/form-data"{{end}}>
+            {{if .NodeImport.Mode}}<input type="hidden" name="mode" value="{{.NodeImport.Mode}}">{{end}}
             {{if $multipleProfiles}}
             <div class="field">
               <label for="node-profile">订阅方案</label>
@@ -374,6 +413,23 @@
               </select>
             </div>
             {{end}}
+            {{if eq .NodeImport.Mode "subscription"}}
+            <div class="field">
+              <label for="subscription-url">订阅地址</label>
+              <input id="subscription-url" name="subscription_url" type="url" required maxlength="4096" spellcheck="false" placeholder="https://example.com/sub" aria-describedby="subscription-help">
+              <p id="subscription-help" class="hint">支持 Surge、Clash、Base64 和分享链接列表。保存后，每次打开列表或生成配置都会读取上游最新节点。</p>
+            </div>
+            <div class="field">
+              <label for="subscription-name">订阅名称（可选）</label>
+              <input id="subscription-name" name="subscription_name" maxlength="64" placeholder="留空时显示订阅域名">
+            </div>
+            {{else if eq .NodeImport.Mode "surge"}}
+            <div class="field">
+              <label for="surge-file">Surge 配置文件</label>
+              <input id="surge-file" name="surge_file" type="file" required accept=".conf,.ini,.txt,text/plain" aria-describedby="surge-file-help">
+              <p id="surge-file-help" class="hint">选择不超过 16 MiB 的 UTF-8 文件。仅导入 [Proxy] 中的节点，忽略规则和脚本。需要跟随上游更新时，请选择「导入订阅」。</p>
+            </div>
+            {{else}}
             <div class="field">
               <div class="field-label-row">
                 <label for="node-links">节点分享链接</label>
@@ -382,13 +438,14 @@
               <textarea id="node-links" name="links" rows="8" required spellcheck="false" placeholder="每行粘贴一条分享链接，例如 vless://、vmess://、trojan://、snell:// 等" aria-describedby="node-links-help">{{.NodeImport.Links}}</textarea>
               <p class="hint" id="node-links-help">每行粘贴一条分享链接，解析后确认保存。</p>
             </div>
+            {{end}}
             {{template "import-group" .}}
             {{if .NodeImport.NewGroup}}{{template "import-new-group" .NodeImport.NewGroup}}{{end}}
             {{if $multipleProfiles}}
             {{range .Profiles}}<template data-import-group-profile="{{.Name}}">{{range .Groups}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</template>{{end}}
             {{end}}
             <div class="actions">
-              <button class="button primary" type="submit">解析节点</button>
+              <button class="button primary" type="submit">{{if .NodeImport.Mode}}预览节点{{else}}解析节点{{end}}</button>
               <a class="button ghost" href="/{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}">取消</a>
             </div>
           </form>
@@ -578,7 +635,7 @@
     {{if $preview}}
     {{range .NodeImport.Preview}}
     <tr>
-      <th scope="row"><input type="text" name="node_name" value="{{.Name}}" aria-label="节点名称（{{.Address}}）" placeholder="留空保留原名"></th>
+      <th scope="row">{{if $.NodeImport.Subscription}}{{.Name}}{{else}}<input type="text" name="node_name" value="{{.Name}}" aria-label="节点名称（{{.Address}}）" placeholder="留空保留原名">{{end}}</th>
       <td class="node-protocol-cell"><span class="protocol" data-protocol="{{.Protocol}}">{{.Protocol}}</span></td>
       <td class="node-address"><code>{{.Address}}</code></td>
     </tr>

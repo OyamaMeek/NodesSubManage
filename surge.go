@@ -426,6 +426,7 @@ func importSurgeOptions(v map[string]any, kind string, fields []string) error {
 		delete(options, key)
 		return value
 	}
+	delete(options, "test-url")
 	clashKind := stringValue(v["type"])
 	for _, fields := range [][]optionName{sharedOptions, protocolOptions[clashKind]} {
 		for _, field := range fields {

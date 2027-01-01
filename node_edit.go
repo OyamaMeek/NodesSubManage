@@ -66,9 +66,13 @@ func (edit nodeEdit) parse() (node, error) {
 }
 
 func validNodeEditKey(key string) bool {
-	prefix, digest, _ := strings.Cut(key, "-")
+	prefix, digest, _ := cutLast(key, "-")
+	return (prefix == "source" || prefix == "import" || validSubscriptionKey(prefix)) && validNodeDigest(digest)
+}
+
+func validNodeDigest(digest string) bool {
 	_, err := hex.DecodeString(digest)
-	return (prefix == "source" || prefix == "import") && len(digest) == 64 && err == nil
+	return len(digest) == 64 && err == nil
 }
 
 func (edit nodeEdit) apply(original node) (node, error) {

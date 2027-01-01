@@ -35,6 +35,9 @@ type source struct {
 	URL  string `yaml:"url,omitempty" json:"url,omitempty"`
 	File string `yaml:"file,omitempty" json:"file,omitempty"`
 	Node string `yaml:"node,omitempty" json:"node,omitempty"`
+
+	manual          bool
+	subscriptionKey string
 }
 
 type profile struct {
@@ -303,17 +306,16 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 			return conversion{}, err
 		}
 		skipped += ignored
-		imported := i >= len(p.Sources)
-		if includedGroups == nil && len(edits) == 0 && len(folders) == 0 && len(surgeTestURLs) == 0 && !sortConfig.needsKey() && (imported || len(deleted) == 0) {
+		if includedGroups == nil && len(edits) == 0 && len(folders) == 0 && len(surgeTestURLs) == 0 && !sortConfig.needsKey() && (s.manual || len(deleted) == 0) {
 			nodes = append(nodes, parsed...)
 			continue
 		}
 		for _, n := range parsed {
-			key, err := nodeStateKey(s, n, imported)
+			key, err := nodeStateKey(s, n)
 			if err != nil {
 				return conversion{}, fmt.Errorf("identify node in source %d: %w", i+1, err)
 			}
-			if _, removed := deleted[key]; removed && !imported {
+			if _, removed := deleted[key]; removed && !s.manual {
 				continue
 			}
 			originalName := n.name()
@@ -358,13 +360,23 @@ func (a *app) render(ctx context.Context, state appState, name, target string, i
 func (a *app) loadSourceNodes(ctx context.Context, s source, index int) ([]node, int, error) {
 	data := []byte(s.Node)
 	if s.Node == "" {
-		content, _, err := a.read(ctx, a.location, firstNonempty(s.URL, s.File))
+		agent := defaultSourceAgent
+		if s.subscriptionKey != "" {
+			agent = "Surge/NodesSubManage"
+		}
+		content, _, err := a.readWithAgent(ctx, a.location, firstNonempty(s.URL, s.File), agent)
 		if err != nil {
+			if s.subscriptionKey != "" {
+				return nil, 0, errSubscriptionUnavailable
+			}
 			return nil, 0, fmt.Errorf("read source %d: %w", index+1, err)
 		}
 		data = content
 	}
 	nodes, skipped, err := parseNodes(data)
+	if s.subscriptionKey != "" && (err != nil || len(nodes) == 0) {
+		return nil, skipped, errors.New("订阅内容无法解析或没有可导入的节点，请检查订阅格式。")
+	}
 	if err != nil {
 		return nil, skipped, fmt.Errorf("parse source %d: %w", index+1, err)
 	}
@@ -389,7 +401,13 @@ func httpURL(u *url.URL) bool {
 	return u.Hostname() != "" && (u.Scheme == "http" || u.Scheme == "https")
 }
 
+const defaultSourceAgent = "Clash.Meta (NodesSubManage)"
+
 func (a *app) read(ctx context.Context, base, location string) ([]byte, string, error) {
+	return a.readWithAgent(ctx, base, location, defaultSourceAgent)
+}
+
+func (a *app) readWithAgent(ctx context.Context, base, location, agent string) ([]byte, string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, "", err
 	}
@@ -412,7 +430,7 @@ func (a *app) read(ctx context.Context, base, location string) ([]byte, string, 
 		if err != nil {
 			return nil, "", errors.New("invalid remote source request")
 		}
-		req.Header.Set("User-Agent", "Clash.Meta (NodesSubManage)")
+		req.Header.Set("User-Agent", agent)
 		res, err := a.client.Do(req)
 		if err != nil {
 			var urlErr *url.Error

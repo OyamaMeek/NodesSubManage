@@ -32,14 +32,10 @@ var unsupportedNode = errors.New("unsupported node")
 func (n node) name() string { return stringValue(n.values["name"]) }
 func (n node) kind() string { return stringValue(n.values["type"]) }
 
-func nodeStateKey(s source, n node, imported bool) (string, error) {
-	if imported {
+func nodeStateKey(s source, n node) (string, error) {
+	if s.manual {
 		return importedNodeKey(s.Node), nil
 	}
-	return sourceNodeKey(s, n)
-}
-
-func sourceNodeKey(s source, n node) (string, error) {
 	s.Node = ""
 	data, err := yaml.Marshal(struct {
 		Source source
@@ -49,7 +45,7 @@ func sourceNodeKey(s source, n node) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "source-" + nodeDigest(data), nil
+	return firstNonempty(s.subscriptionKey, "source") + "-" + nodeDigest(data), nil
 }
 
 func importedNodeKey(link string) string {

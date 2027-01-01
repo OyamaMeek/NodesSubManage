@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,6 +57,7 @@ type adminView struct {
 	GroupFilter        string
 	GroupUpdated       bool
 	UnavailableSources int
+	Subscriptions      []adminSubscription
 	NodeImport         nodeImportView
 	INIURL             string
 	DefaultINIURL      string
@@ -69,6 +71,7 @@ type adminView struct {
 	CredentialError    string
 
 	SubscriptionEnabled bool
+	SubscriptionRemoved bool
 	SubscriptionError   string
 	ProgramVersion      string
 	ProgramUpdate       string
@@ -83,6 +86,9 @@ type adminProfile struct {
 
 type nodeImportView struct {
 	Links, GroupID, NewGroup string
+	Mode, Data               string
+	Subscription             *nodeSubscription
+	Skipped                  int
 	Preview                  []adminNode
 }
 
@@ -158,6 +164,7 @@ func (a *app) registerAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("POST /nodes/details/{profile}/{source}/{key}", a.requireAdmin(protect.Handler(http.HandlerFunc(a.editNodeDetails)).ServeHTTP))
 	mux.HandleFunc("POST /nodes/preview", nodeImport)
 	mux.HandleFunc("POST /nodes", nodeImport)
+	mux.HandleFunc("POST /nodes/subscriptions/remove", a.requireAdmin(protect.Handler(http.HandlerFunc(a.removeSubscription)).ServeHTTP))
 	mux.HandleFunc("POST /nodes/delete", a.requireAdmin(protect.Handler(http.HandlerFunc(a.deleteNode)).ServeHTTP))
 	mux.HandleFunc("GET /nodes/groups", a.requireAdmin(a.showNodeGroups))
 	mux.HandleFunc("POST /nodes/groups", a.requireAdmin(protect.Handler(http.HandlerFunc(a.editNodeGroups)).ServeHTTP))
@@ -333,6 +340,7 @@ func (a *app) showAdmin(w http.ResponseWriter, r *http.Request) {
 		Saved: query.Get("nodes_saved") == "1", Deleted: query.Get("node_deleted") == "1",
 		NodeUpdated: query.Get("node_updated") == "1", FolderUpdated: query.Get("folder_updated") == "1",
 		TestURLUpdated: query.Get("test_url_updated") == "1", SortUpdated: query.Get("sort_updated") == "1",
+		SubscriptionRemoved: query.Get("subscription_removed") == "1",
 	})
 }
 
@@ -377,18 +385,25 @@ func (a *app) renderNodeList(w http.ResponseWriter, r *http.Request, status int,
 			ctx = remoteCtx
 		}
 		nodes, _, err := a.loadSourceNodes(ctx, source, i)
+		if source.subscriptionKey != "" {
+			u, _ := url.Parse(source.URL)
+			view.Subscriptions = append(view.Subscriptions, adminSubscription{
+				ID: source.subscriptionKey, Name: source.Name, Host: u.Host, Count: len(nodes), Unavailable: err != nil,
+				Group: firstNonempty(groups.Names[groups.groupFor(source.subscriptionKey)], defaultNodeGroup),
+			})
+		}
 		if err != nil {
 			view.UnavailableSources++
 			continue
 		}
 		for _, n := range nodes {
-			key, err := nodeStateKey(source, n, i >= len(p.Sources))
+			key, err := nodeStateKey(source, n)
 			if err != nil {
 				slog.Error("identify node for administrator", "source", i+1, "error", err)
 				view.UnavailableSources++
 				break
 			}
-			if _, removed := deleted[key]; removed && i < len(p.Sources) {
+			if _, removed := deleted[key]; removed && !source.manual {
 				continue
 			}
 			view.NodeCount++
@@ -461,9 +476,8 @@ func (a *app) loadAdminNode(w http.ResponseWriter, r *http.Request) (settings, n
 	}
 	value := state.config.Settings
 	sources := value.withImportedSources(profile, p.Sources)
-	imported := index >= len(p.Sources)
 	_, removed := value.DeletedNodes[profile][key]
-	if index >= len(sources) || (removed && !imported) {
+	if index >= len(sources) || (removed && !sources[index].manual) {
 		http.NotFound(w, r)
 		return settings{}, node{}, false
 	}
@@ -476,7 +490,7 @@ func (a *app) loadAdminNode(w http.ResponseWriter, r *http.Request) (settings, n
 		return settings{}, node{}, false
 	}
 	for _, n := range nodes {
-		nodeKey, err := nodeStateKey(source, n, imported)
+		nodeKey, err := nodeStateKey(source, n)
 		if err != nil {
 			slog.Error("identify node for administrator", "source", index+1, "error", err)
 			http.Error(w, "无法识别节点。", http.StatusInternalServerError)
@@ -572,7 +586,12 @@ func (a *app) showNodeImport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unable to read node settings", http.StatusInternalServerError)
 		return
 	}
-	a.renderAdmin(w, r, state, http.StatusOK, adminView{Page: "import", Profile: r.URL.Query().Get("profile")})
+	mode := r.URL.Query().Get("mode")
+	if mode != "" && mode != "subscription" && mode != "surge" {
+		http.Error(w, "无法识别导入方式。", http.StatusBadRequest)
+		return
+	}
+	a.renderAdmin(w, r, state, http.StatusOK, adminView{Page: "import", Profile: r.URL.Query().Get("profile"), NodeImport: nodeImportView{Mode: mode}})
 }
 
 func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
@@ -581,12 +600,12 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unable to read node settings", http.StatusInternalServerError)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-	if err := r.ParseForm(); err != nil || len(r.PostForm["profile"]) > 1 || len(r.PostForm["links"]) != 1 || len(r.PostForm["group"]) > 1 || len(r.PostForm["new_group"]) > 1 {
-		a.renderAdmin(w, r, state, http.StatusBadRequest, adminView{Page: "import", Error: "无法读取导入表单，请检查输入大小后重试。"})
+	if err := parseImportForm(w, r); err != nil {
+		a.renderAdmin(w, r, state, http.StatusBadRequest, adminView{Page: "import", Error: err.Error()})
 		return
 	}
 	view := adminView{Page: "import", Profile: r.PostForm.Get("profile"), NodeImport: nodeImportView{
+		Mode:  r.PostForm.Get("mode"),
 		Links: r.PostForm.Get("links"), GroupID: firstNonempty(r.PostForm.Get("group"), defaultNodeGroup), NewGroup: strings.TrimSpace(r.PostForm.Get("new_group")),
 	}}
 	if view.Profile == "" && len(state.profiles) == 1 {
@@ -605,15 +624,20 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, state, http.StatusOK, view)
 		return
 	}
-	links, nodes, err := parseNodeImport(form.Links)
+	links, err := a.prepareNodeImport(r, &view, state)
 	if err != nil {
 		view.Error = err.Error()
-		a.renderAdmin(w, r, state, http.StatusBadRequest, view)
+		status := http.StatusBadRequest
+		if errors.Is(err, errSubscriptionUnavailable) {
+			status = http.StatusBadGateway
+		} else if errors.Is(err, errDuplicateSubscription) {
+			status = http.StatusConflict
+		}
+		a.renderAdmin(w, r, state, status, view)
 		return
 	}
-	form.Links, form.Preview = strings.Join(links, "\n"), nodes
 	if len(names) > 0 {
-		if err := applyNodeImportNames(links, nodes, names); err != nil {
+		if err := applyNodeImportNames(links, form.Preview, names); err != nil {
 			view.Error = err.Error()
 			a.renderAdmin(w, r, state, http.StatusBadRequest, view)
 			return
@@ -626,8 +650,16 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, state, http.StatusOK, view)
 		return
 	}
-	var groupProblem error
+	var saveProblem error
 	if err := a.changeSettings(view.Profile, func(saved *settings) bool {
+		if form.Subscription != nil {
+			state.config.Settings = *saved
+			if saveProblem = state.checkSubscription(view.Profile, *form.Subscription); saveProblem != nil {
+				return false
+			}
+			saveProblem = saved.addSubscription(view.Profile, *form.Subscription, form.GroupID, form.NewGroup)
+			return saveProblem == nil
+		}
 		existing := saved.ImportedNodes[view.Profile]
 		seen := make(map[string]bool, len(existing)+len(links))
 		for _, link := range existing {
@@ -644,7 +676,7 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		groups := saved.NodeGroups[view.Profile]
 		id, destinationErr := groups.importDestination(form.GroupID, form.NewGroup)
 		if destinationErr != nil {
-			groupProblem = destinationErr
+			saveProblem = destinationErr
 			return false
 		}
 		for _, link := range added {
@@ -668,9 +700,9 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 		a.renderAdmin(w, r, state, http.StatusInternalServerError, view)
 		return
 	}
-	if groupProblem != nil {
-		view.Error = groupProblem.Error()
-		a.renderAdmin(w, r, state, nodeGroupErrorStatus(groupProblem), view)
+	if saveProblem != nil {
+		view.Error = saveProblem.Error()
+		a.renderAdmin(w, r, state, nodeGroupErrorStatus(saveProblem), view)
 		return
 	}
 	location := "/?nodes_saved=1"
@@ -802,16 +834,28 @@ func applyNodeImportNames(links []string, nodes []adminNode, names []string) err
 		return errors.New("节点名称数量与解析结果不一致，请重新确认预览")
 	}
 	var nameError error
+	var renamed map[string]string
 	for i, value := range names {
 		name := strings.TrimSpace(value)
 		if name == "" || value == nodes[i].Name || name == nodes[i].Name {
 			continue
 		}
+		original := nodes[i].Name
 		nodes[i].Name = name
 		if !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
 			if nameError == nil {
 				nameError = fmt.Errorf("第 %d 个节点的名称包含无效字符", i+1)
 			}
+			continue
+		}
+		if strings.HasPrefix(links[i], surgeProxyHeader) {
+			if !validPolicyName(name) {
+				return fmt.Errorf("第 %d 个节点名称不符合 Surge 格式，请检查标点符号", i+1)
+			}
+			if renamed == nil {
+				renamed = make(map[string]string)
+			}
+			renamed[original] = name
 			continue
 		}
 		link, err := renameNodeLink(links[i], name)
@@ -823,7 +867,18 @@ func applyNodeImportNames(links []string, nodes []adminNode, names []string) err
 		}
 		links[i] = link
 	}
-	return nameError
+	if nameError != nil || len(renamed) == 0 {
+		return nameError
+	}
+	for i, entry := range links {
+		_, fields, _ := strings.Cut(entry, " = ")
+		proxy, err := rewriteSurgeProxyChain(fields, renamed)
+		if err != nil {
+			return fmt.Errorf("无法更新第 %d 个节点的前置代理，请检查配置", i+1)
+		}
+		links[i] = surgeProxyHeader + nodes[i].Name + " = " + proxy
+	}
+	return nil
 }
 
 func adminNodeFrom(n node) adminNode {

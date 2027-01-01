@@ -815,3 +815,25 @@
 - **Git 提交**：`391f9655e0e120f2bfa9b76358478a84277f02be chore(ci): allow 20 minutes for Go race tests`
 
 ---
+
+## [2027-01-01 15:38] 从订阅网址和 Surge 配置文件导入节点
+
+- **需求/问题描述**
+  > 在新增节点时支持导入订阅和 Surge 配置文件，保存订阅网址并跟随上游更新，在 HK-AK 验证。
+
+- **实际实现的功能与改动**
+  - 增加订阅地址和文件上传入口。确认订阅后按方案保留网址，读取列表、详情及生成配置时获取上游节点，新成员继承所选分组。支持确认移除失效订阅。
+  - 从 Surge 文件提取 `[Proxy]` 节点，保留原生参数。预览改名同步更新前置代理引用，节点可独立编辑或删除。两种来源均支持 JSON 备份恢复。
+  - 校验重复来源、内置订阅循环引用、混合表单及预览数据。列表和预览隐藏订阅令牌与节点密码。
+  - 23 项离线竞态测试、`go vet`、前端脚本语法检查及 Linux amd64、Linux arm64、macOS arm64 构建通过。
+  - HK-AK 上 10 项定向测试和独立实例导入流程通过。修改上游、重启后，下载文件、内置订阅正文与 CLI 输出一致。Surge 离线校验器接受原文件和重新导出的配置，HK-AK 的 Mihomo v1.19.34 确认 Clash 配置有效。
+
+- **涉及文件**
+  - `admin.go`、`app.go`、`backup.go`、`settings.go`、`nodes.go`、`surge.go`
+  - `node_edit.go`、`node_groups.go`、`node_import.go`、`node_subscription.go`
+  - `node_subscription_test.go`、`node_surge_import_test.go`、`web/admin.html`、`web/admin.css`
+  - `README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

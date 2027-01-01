@@ -16,6 +16,7 @@ import (
 type settings struct {
 	INIURL            string                         `json:"ini_url" yaml:"ini_url,omitempty"`
 	ImportedNodes     map[string][]string            `json:"imported_nodes,omitempty" yaml:"-"`
+	NodeSubscriptions map[string][]nodeSubscription  `json:"node_subscriptions,omitempty" yaml:"-"`
 	DeletedNodes      map[string]map[string]string   `json:"deleted_nodes,omitempty" yaml:"deleted_nodes,omitempty"`
 	NodeGroups        map[string]nodeGroups          `json:"node_groups,omitempty" yaml:"-"`
 	NodeEdits         map[string]map[string]nodeEdit `json:"node_edits,omitempty" yaml:"-"`
@@ -43,7 +44,10 @@ var errProfileChanged = errors.New("the subscription profile no longer exists")
 func (s settings) withImportedSources(profile string, sources []source) []source {
 	sources = slices.Clip(sources)
 	for _, link := range s.ImportedNodes[profile] {
-		sources = append(sources, source{Name: "手动输入", Node: link})
+		sources = append(sources, source{Name: "手动输入", Node: link, manual: true})
+	}
+	for _, sub := range s.NodeSubscriptions[profile] {
+		sources = append(sources, sub.source())
 	}
 	return sources
 }
@@ -53,6 +57,21 @@ func (s settings) validate() error {
 		link, err := url.Parse(s.INIURL)
 		if err != nil || len(s.INIURL) > 4096 || !httpURL(link) || link.Fragment != "" || strings.ContainsAny(s.INIURL, " \t\r\n") {
 			return errors.New("INI URL must be an absolute HTTP or HTTPS URL without a fragment")
+		}
+	}
+	for profile, subscriptions := range s.NodeSubscriptions {
+		if !profileID.MatchString(profile) {
+			return errors.New("上游订阅的方案标识无效")
+		}
+		seen := make(map[string]bool, len(subscriptions))
+		for _, sub := range subscriptions {
+			if err := sub.validate(); err != nil {
+				return err
+			}
+			if seen[sub.URL] {
+				return errDuplicateSubscription
+			}
+			seen[sub.URL] = true
 		}
 	}
 	for profile, groups := range s.NodeGroups {

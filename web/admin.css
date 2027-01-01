@@ -1036,8 +1036,67 @@ body.is-sorting {
 
 /* Forms & Import Page */
 
+.import-modes {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--rule);
+}
+
+.import-modes a {
+  flex: 1 0 auto;
+  padding: 12px 8px;
+  border-bottom: 2px solid transparent;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.import-modes a:hover {
+  background: var(--sheet-hover);
+}
+
+.import-modes a[aria-current="page"] {
+  border-color: var(--signal);
+  color: var(--signal);
+}
+
+.upstream-list {
+  margin-bottom: 16px;
+  font-size: 0.9rem;
+}
+
+.upstream-list > summary,
+.upstream-entry {
+  padding: 14px 20px;
+  overflow-wrap: anywhere;
+}
+
+.upstream-list > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.upstream-entry {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  border-top: 1px solid var(--rule-subtle);
+}
+
+.upstream-entry form {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-width: 24rem;
+  margin-top: 8px;
+}
+
 .import-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   padding: 24px;
 }

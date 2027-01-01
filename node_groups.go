@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -40,9 +39,8 @@ func (g nodeGroups) validate() error {
 		names[name] = true
 	}
 	for key, group := range g.Assignments {
-		prefix, hash, _ := strings.Cut(key, "-")
-		_, err := hex.DecodeString(hash)
-		if (prefix != "source" && prefix != "import") || len(hash) != 64 || err != nil || g.Names[group] == "" {
+		explicitDefault := group == defaultNodeGroup && subscriptionForNode(key) != ""
+		if (!validNodeEditKey(key) && !validSubscriptionKey(key)) || (!explicitDefault && g.Names[group] == "") {
 			return errors.New("节点标识或所属分组无效")
 		}
 	}
@@ -59,7 +57,7 @@ func (g nodeGroups) has(id string) bool {
 }
 
 func (g nodeGroups) groupFor(key string) string {
-	return firstNonempty(g.Assignments[key], defaultNodeGroup)
+	return firstNonempty(g.Assignments[key], g.Assignments[subscriptionForNode(key)], defaultNodeGroup)
 }
 
 func (g nodeGroups) ordered() []adminNodeGroup {
@@ -106,7 +104,7 @@ func nodeGroupErrorStatus(err error) int {
 }
 
 func (g *nodeGroups) assign(key, id string) {
-	if id == defaultNodeGroup {
+	if id == firstNonempty(g.Assignments[subscriptionForNode(key)], defaultNodeGroup) {
 		delete(g.Assignments, key)
 		return
 	}
@@ -178,7 +176,7 @@ func (a *app) editNodeGroups(w http.ResponseWriter, r *http.Request) {
 			delete(groups.Names, id)
 			for key, group := range groups.Assignments {
 				if group == id {
-					delete(groups.Assignments, key)
+					groups.assign(key, defaultNodeGroup)
 				}
 			}
 		}
