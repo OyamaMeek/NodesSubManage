@@ -827,6 +827,7 @@
   - 校验重复来源、内置订阅循环引用、混合表单及预览数据。列表和预览隐藏订阅令牌与节点密码。
   - 23 项离线竞态测试、`go vet`、前端脚本语法检查及 Linux amd64、Linux arm64、macOS arm64 构建通过。
   - HK-AK 上 10 项定向测试和独立实例导入流程通过。修改上游、重启后，下载文件、内置订阅正文与 CLI 输出一致。Surge 离线校验器接受原文件和重新导出的配置，HK-AK 的 Mihomo v1.19.34 确认 Clash 配置有效。
+  - GitHub Actions `53108309384` 通过安装更新测试、全量 Go 竞态测试、静态检查、构建和发布。`v0.0.19` 指向本次功能提交，已核对 Linux amd64 与 arm64 发布文件的 SHA-256。
 
 - **涉及文件**
   - `admin.go`、`app.go`、`backup.go`、`settings.go`、`nodes.go`、`surge.go`
@@ -834,6 +835,6 @@
   - `node_subscription_test.go`、`node_surge_import_test.go`、`web/admin.html`、`web/admin.css`
   - `README.md`、`memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`a2789ab432666c96e9d7fbafb994197ea0a18dea feat(admin): import live subscriptions and Surge profiles`
 
 ---
