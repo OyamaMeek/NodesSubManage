@@ -849,12 +849,13 @@
   - 复用原生节点解析与加密预览，返回修改时显示改名后的单个代理段，保留前置代理引用。分享链接继续显示去重数量，配置文本显示非空行数。
   - HK-AK 的 7 项定向测试、25 项离线竞态测试、`go vet`、前端脚本语法检查和 Linux amd64、Linux arm64、macOS arm64 构建通过。
   - HK-AK 独立实例验证了粘贴、预览、改名、返回修改、重复保存、订阅更新、重启及备份恢复。下载、内置订阅正文和 CLI 导出一致。Surge 离线检查和 Mihomo 校验均通过。
+  - GitHub Actions `53111893986` 的安装更新、全量 Go 竞态测试、静态检查、构建和发布均通过。已核对 `v0.0.20` 标签、Linux amd64 与 arm64 二进制文件及 `SHA256SUMS`。
 
 - **涉及文件**
   - `admin.go`、`node_import.go`、`nodes.go`、`surge.go`、`node_surge_import_test.go`
   - `web/admin.html`、`web/admin.js`、`README.md`
   - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`95008640070726b9481c9eaf3c90be7067b77499 feat(admin): accept pasted Surge proxy sections and standalone rows`
 
 ---
