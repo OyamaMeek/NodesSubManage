@@ -387,7 +387,7 @@
               {{template "import-new-group" .NodeImport.NewGroup}}
               <div class="actions">
                 <button class="button primary" type="submit">{{if .NodeImport.Subscription}}保存订阅{{else}}保存节点{{end}}</button>
-                {{if .NodeImport.Mode}}
+                {{if or (eq .NodeImport.Mode "surge") (eq .NodeImport.Mode "subscription")}}
                 <a class="button" href="/nodes/new?mode={{.NodeImport.Mode}}{{if $multipleProfiles}}&amp;profile={{.Profile}}{{end}}">重新选择</a>
                 {{else}}
                 <button class="button" type="submit" formaction="/nodes/preview" name="edit" value="1">返回修改</button>
@@ -398,7 +398,7 @@
           </form>
           {{else}}
           <nav class="import-modes" aria-label="导入方式">
-            <a href="/nodes/new{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}"{{if not .NodeImport.Mode}} aria-current="page"{{end}}>分享链接</a>
+            <a href="/nodes/new{{if and $multipleProfiles .Profile}}?profile={{.Profile}}{{end}}"{{if not .NodeImport.Mode}} aria-current="page"{{end}}>分享链接 / [Proxy]</a>
             <a href="/nodes/new?mode=subscription{{if and $multipleProfiles .Profile}}&amp;profile={{.Profile}}{{end}}"{{if eq .NodeImport.Mode "subscription"}} aria-current="page"{{end}}>导入订阅</a>
             <a href="/nodes/new?mode=surge{{if and $multipleProfiles .Profile}}&amp;profile={{.Profile}}{{end}}"{{if eq .NodeImport.Mode "surge"}} aria-current="page"{{end}}>Surge 配置文件</a>
           </nav>
@@ -417,7 +417,7 @@
             <div class="field">
               <label for="subscription-url">订阅地址</label>
               <input id="subscription-url" name="subscription_url" type="url" required maxlength="4096" spellcheck="false" placeholder="https://example.com/sub" aria-describedby="subscription-help">
-              <p id="subscription-help" class="hint">支持 Surge、Clash、Base64 和分享链接列表。保存后，每次打开列表或生成配置都会读取上游最新节点。</p>
+              <p id="subscription-help" class="hint">支持 Surge [Proxy]、Clash、Base64 和分享链接列表。保存后，每次打开列表或生成配置都会读取上游最新节点。</p>
             </div>
             <div class="field">
               <label for="subscription-name">订阅名称（可选）</label>
@@ -432,11 +432,11 @@
             {{else}}
             <div class="field">
               <div class="field-label-row">
-                <label for="node-links">节点分享链接</label>
+                <label for="node-links">分享链接或 Surge [Proxy] 配置</label>
                 <span class="line-counter" id="links-count" aria-live="polite"></span>
               </div>
-              <textarea id="node-links" name="links" rows="8" required spellcheck="false" placeholder="每行粘贴一条分享链接，例如 vless://、vmess://、trojan://、snell:// 等" aria-describedby="node-links-help">{{.NodeImport.Links}}</textarea>
-              <p class="hint" id="node-links-help">每行粘贴一条分享链接，解析后确认保存。</p>
+              <textarea id="node-links" name="links" rows="8" required spellcheck="false" placeholder="粘贴分享链接，或粘贴 Surge 节点，例如&#10;[Proxy]&#10;香港 = trojan, hk.example.com, 443, password=..." aria-describedby="node-links-help">{{.NodeImport.Links}}</textarea>
+              <p class="hint" id="node-links-help">分享链接每行一条。Surge 支持完整配置、[Proxy] 段或单独的代理行，只导入节点。</p>
             </div>
             {{end}}
             {{template "import-group" .}}

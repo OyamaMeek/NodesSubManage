@@ -620,7 +620,7 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 	preview := r.URL.Path == "/nodes/preview"
 	edit := preview && r.PostForm.Get("edit") == "1"
 	names := r.PostForm["node_name"]
-	if edit && len(names) == 0 {
+	if edit && len(names) == 0 && form.Mode == "" {
 		a.renderAdmin(w, r, state, http.StatusOK, view)
 		return
 	}
@@ -645,7 +645,12 @@ func (a *app) importNodes(w http.ResponseWriter, r *http.Request) {
 	}
 	if preview {
 		if edit {
-			form.Links, form.Preview = strings.Join(links, "\n"), nil
+			if form.Mode == "proxy" {
+				form.Links = surgeImportText(links)
+			} else {
+				form.Links = strings.Join(links, "\n")
+			}
+			form.Preview = nil
 		}
 		a.renderAdmin(w, r, state, http.StatusOK, view)
 		return
@@ -891,6 +896,9 @@ func (a *app) renderAdmin(w http.ResponseWriter, r *http.Request, state appState
 	view.DefaultINIURL = defaultINIURL
 	names := state.names()
 	if view.Page == "import" {
+		if view.NodeImport.Mode == "proxy" && len(view.NodeImport.Preview) == 0 {
+			view.NodeImport.Mode = ""
+		}
 		if view.Profile == "" && len(names) == 1 {
 			view.Profile = names[0]
 		}

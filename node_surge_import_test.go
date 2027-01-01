@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,96 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestSurgeProxySources(t *testing.T) {
+	const row = "HK-A = trojan, 192.0.2.51, 443, password=example"
+	for label, input := range map[string]string{
+		"section":       "\ufeff[Proxy]\r\n" + row,
+		"profile":       "#!MANAGED-CONFIG https://example.org\n[General]\nloglevel = notify\n[proxy]\n" + row + "\n[Proxy Group]\nMain = select, HK-A\n[Rule]\nFINAL,Main",
+		"rows":          "; HK proxies\n" + row,
+		"base64Section": base64.StdEncoding.EncodeToString([]byte("[Proxy]\n" + row)),
+		"base64Row":     base64.RawURLEncoding.EncodeToString([]byte(row)),
+	} {
+		t.Run(label, func(t *testing.T) {
+			nodes, skipped, err := parseNodes([]byte(input))
+			if err != nil || len(nodes) != 1 || skipped != 0 {
+				t.Fatalf("parsed %d nodes, skipped %d: %v", len(nodes), skipped, err)
+			}
+			edit, err := nodeConfiguration(nodes[0])
+			if err != nil || edit.Format != "Surge" || edit.Config != row {
+				t.Fatalf("expected a native Surge node: %v", err)
+			}
+		})
+	}
+}
+
+func TestProxyDetectionPreservesOtherFormats(t *testing.T) {
+	for _, input := range []string{
+		"trojan://password@192.0.2.54:443?sni=example.org&alpn=h2,http%2F1.1#Other",
+		"proxies: [{name: Other, type: trojan, server: 192.0.2.54, port: 443, password: 'key=value,1'}]",
+		"[{name: Other, type: trojan, server: 192.0.2.54, port: 443, password: 'key=value,1'}]",
+	} {
+		nodes, _, err := parseNodes([]byte(input))
+		if err != nil || len(nodes) != 1 || nodes[0].name() != "Other" || len(nodes[0].surgeFields) != 0 {
+			t.Fatalf("link or YAML misidentified: %v", err)
+		}
+	}
+}
+
+func TestAdminPastesSurgeProxy(t *testing.T) {
+	t.Setenv("NODESUB_ADMIN_TOKEN", adminTestToken)
+	dir := t.TempDir()
+	writeMinimalRouting(t, dir)
+	config := fmt.Sprintf("profiles:\n  home:\n    rules: routing.ini\n    token: '%s'\n    sources: [{node: '%s'}]\n", testToken, realityLink)
+	s := startImportSession(t, writeFixture(t, dir, "profiles.yaml", config))
+	if !strings.Contains(s.request(t, "/nodes/new", nil, 200), "[Proxy]") {
+		t.Error("text import does not advertise [Proxy]")
+	}
+	const rows = "Relay = trojan, 192.0.2.52, 443, password=\"test,secret\", test-url=https://example.org/ping\nEdge = snell, 2001:db8::53, 443, psk=test-psk, version=4, underlying-proxy=Relay"
+	const profile = "#!MANAGED-CONFIG https://example.org/?token=private-token\n[General]\nloglevel = notify\n[Proxy]\n" + rows + "\nLocal = direct\n[Proxy Group]\nTest = select, Relay\n[Rule]\nFINAL,Test"
+	for _, invalid := range []string{"[Proxy]\nLocal = direct", "[Proxy Group]\nTest = select, DIRECT", "[Proxy]\n" + rows + "\nBroken = snell, bad, 0, psk=test"} {
+		s.request(t, "/nodes/preview", url.Values{"links": {invalid}}, 400)
+	}
+	for _, input := range []string{"\ufeff[Proxy]\r\n" + strings.ReplaceAll(rows, "\n", "\r\n"), rows, profile} {
+		page := s.request(t, "/nodes/preview", url.Values{"links": {input}}, 200)
+		if strings.Count(page, `name="node_name"`) != 2 || !strings.Contains(page, "Relay") || !strings.Contains(page, "[2001:db8::53]:443") || !strings.Contains(page, "返回修改") {
+			t.Fatal("missing proxy preview, names, addresses or edit button")
+		}
+		for _, secret := range []string{"test,secret", "test-psk", "private-token", "FINAL,Test"} {
+			if strings.Contains(page, secret) {
+				t.Error("preview included credentials or an unrelated section")
+			}
+		}
+		if strings.Contains(s.request(t, "/export", nil, 200), "192.0.2.52") {
+			t.Fatal("preview persisted pasted proxies")
+		}
+	}
+	if page := s.uploadSurge(t, 200, rows); !strings.Contains(page, "Relay") || !strings.Contains(page, "Edge") {
+		t.Fatal("proxy rows in a file were not recognized")
+	}
+	page := s.request(t, "/nodes/preview", url.Values{"links": {profile}}, 200)
+	form := url.Values{"mode": {importField(t, page, "mode")}, "import_data": {importField(t, page, "import_data")}, "node_name": {"New Relay", ""}, "new_group": {"手动代理"}}
+	form.Set("edit", "1")
+	editor := s.request(t, "/nodes/preview", form, 200)
+	if !strings.Contains(editor, "New Relay = trojan") || !strings.Contains(editor, "underlying-proxy=New Relay") ||
+		strings.Contains(editor, "private-token") || strings.Contains(editor, "FINAL,Test") || strings.Count(editor, "[Proxy]\n") != 1 {
+		t.Fatal("returning to the editor did not preserve one renamed [Proxy] section")
+	}
+	form.Del("edit")
+	s.request(t, "/nodes", form, 303)
+	s.request(t, "/nodes", form, 303)
+	if list := s.request(t, "/", nil, 200); !strings.Contains(nodeFolderTestRow(t, list, "New Relay"), "手动代理") {
+		t.Fatal("pasted proxies lost their selected group")
+	}
+	out := s.request(t, "/download/home/surge", nil, 200)
+	if strings.Count(out, "192.0.2.52") != 1 || !strings.Contains(out, "underlying-proxy=New Relay") || !strings.Contains(out, "test-url=https://example.org/ping") {
+		t.Fatal("native options, chain or deduplication changed after saving")
+	}
+	backup := s.request(t, "/export", nil, 200)
+	if strings.Contains(backup, "private-token") || strings.Contains(backup, "FINAL,Test") || strings.Count(backup, "[Proxy]\\n") != 2 {
+		t.Fatal("backup should contain only the two imported proxies")
+	}
+}
 
 func TestSurgeImportRenamesProxyChain(t *testing.T) {
 	entries := []string{

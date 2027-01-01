@@ -1035,14 +1035,14 @@ const linksInput = document.querySelector("#node-links");
 const linksCount = document.querySelector("#links-count");
 if (linksInput && linksCount) {
   const updateCount = () => {
-    const unique = new Set();
-    for (const line of linksInput.value.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (trimmed !== "") {
-        unique.add(trimmed);
-      }
+    const lines = linksInput.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (lines.length === 0) {
+      linksCount.textContent = "";
+      return;
     }
-    linksCount.textContent = unique.size > 0 ? `已输入 ${unique.size} 条链接` : "";
+    linksCount.textContent = lines.every((line) => /^[a-z][a-z0-9+.-]*:\/\//i.test(line))
+      ? `已输入 ${new Set(lines).size} 条链接`
+      : `已输入 ${lines.length} 个非空行`;
   };
   linksInput.addEventListener("input", updateCount);
   updateCount();

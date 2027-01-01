@@ -71,6 +71,12 @@ func parseImportForm(w http.ResponseWriter, r *http.Request) error {
 		}
 		return nil
 	}
+	if mode == "proxy" {
+		if form.Has("links") || !form.Has("import_data") || (preview && form.Get("edit") != "1") || (!preview && form.Has("edit")) {
+			return errImportForm
+		}
+		return nil
+	}
 	if (mode != "surge" && mode != "subscription") || form.Has("links") || form.Has("edit") {
 		return errImportForm
 	}
@@ -89,6 +95,12 @@ func parseImportForm(w http.ResponseWriter, r *http.Request) error {
 
 func (a *app) prepareNodeImport(r *http.Request, view *adminView, state appState) ([]string, error) {
 	form := &view.NodeImport
+	if form.Mode == "" && isSurgeInput(form.Links) {
+		if r.URL.Path != "/nodes/preview" || r.PostForm.Has("edit") || r.PostForm.Has("node_name") {
+			return nil, errImportPreview
+		}
+		form.Mode = "proxy"
+	}
 	if form.Mode == "" {
 		links, nodes, err := parseNodeImport(form.Links)
 		if err == nil {
@@ -102,9 +114,9 @@ func (a *app) prepareNodeImport(r *http.Request, view *adminView, state appState
 	}
 	context := []byte(view.Profile + ":" + form.Mode)
 	var batch importPreview
-	preview := r.URL.Path == "/nodes/preview"
+	fromPreview := r.PostForm.Has("import_data")
 	switch {
-	case !preview:
+	case fromPreview:
 		form.Data = r.PostForm.Get("import_data")
 		sealed, err := base64.RawURLEncoding.Strict().DecodeString(form.Data)
 		if err != nil {
@@ -114,6 +126,8 @@ func (a *app) prepareNodeImport(r *http.Request, view *adminView, state appState
 		if err != nil || json.Unmarshal(data, &batch) != nil {
 			return nil, errImportPreview
 		}
+	case form.Mode == "proxy":
+		batch.Surge = strings.TrimPrefix(form.Links, "\ufeff")
 	case form.Mode == "subscription":
 		batch.Subscription = &nodeSubscription{
 			URL:  strings.TrimSpace(r.PostForm.Get("subscription_url")),
@@ -154,11 +168,9 @@ func (a *app) prepareNodeImport(r *http.Request, view *adminView, state appState
 		var skipped int
 		nodes, skipped, err = parseSurgeNodes(batch.Surge)
 		if err != nil || len(nodes) == 0 {
-			return nil, errors.New("请检查 Surge 配置文件的 [Proxy] 段，至少需要一个有效的代理节点。")
+			return nil, errors.New("请检查 Surge [Proxy] 配置，至少需要一个有效的代理节点。")
 		}
 		batch.Skipped += skipped
-		var config strings.Builder
-		config.WriteString(surgeProxyHeader)
 		for i, n := range nodes {
 			if !validPolicyName(n.name()) {
 				return nil, fmt.Errorf("第 %d 个 Surge 节点名称无效，请检查 [Proxy] 段。", i+1)
@@ -168,12 +180,12 @@ func (a *app) prepareNodeImport(r *http.Request, view *adminView, state appState
 				return nil, errImportForm
 			}
 			entries = append(entries, surgeProxyHeader+edit.Config)
-			config.WriteString(edit.Config)
-			config.WriteByte('\n')
 		}
-		batch.Surge = config.String()
 	}
-	if preview {
+	if !fromPreview {
+		if len(entries) > 0 {
+			batch.Surge = surgeImportText(entries)
+		}
 		data, err := json.Marshal(batch)
 		if err != nil || len(data) > maxInputSize {
 			return nil, errors.New("预览内容过大，请将节点分批导入。")
@@ -185,6 +197,16 @@ func (a *app) prepareNodeImport(r *http.Request, view *adminView, state appState
 		form.Preview = append(form.Preview, adminNodeFrom(n))
 	}
 	return entries, nil
+}
+
+func surgeImportText(entries []string) string {
+	var config strings.Builder
+	config.WriteString(surgeProxyHeader)
+	for _, entry := range entries {
+		config.WriteString(strings.TrimPrefix(entry, surgeProxyHeader))
+		config.WriteByte('\n')
+	}
+	return config.String()
 }
 
 // 预览随表单返回，避免在页面中明文嵌入上游令牌和代理密码。

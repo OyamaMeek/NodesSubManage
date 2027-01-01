@@ -368,7 +368,26 @@ func surgeObfs(options map[string]string, obfs map[string]any) bool {
 	return true
 }
 
+func isSurgeInput(content string) bool {
+	var first string
+	for line := range strings.SplitSeq(strings.TrimPrefix(content, "\ufeff"), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") && strings.EqualFold(stripComment(line), "[Proxy]") {
+			return true
+		}
+		if first == "" && line != "" && !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, ";") && !strings.HasPrefix(line, "//") {
+			first = line
+		}
+	}
+	name, proxy, found := strings.Cut(first, "=")
+	return found && !strings.Contains(name, "://") && !strings.Contains(name, ": ") && validPolicyName(strings.TrimSpace(name)) &&
+		(strings.Contains(proxy, ",") || builtinPolicy(strings.TrimSpace(proxy)))
+}
+
 func parseSurgeNodes(content string) ([]node, int, error) {
+	if !utf8.ValidString(content) {
+		return nil, 0, errors.New("invalid Surge profile encoding")
+	}
 	config, err := ini.LoadSources(ini.LoadOptions{
 		InsensitiveSections: true, KeyValueDelimiters: "=", IgnoreInlineComment: true,
 		SkipUnrecognizableLines: true, IgnoreContinuation: true, PreserveSurroundedQuote: true,
@@ -376,9 +395,13 @@ func parseSurgeNodes(content string) ([]node, int, error) {
 	if err != nil {
 		return nil, 0, errors.New("invalid Surge profile")
 	}
+	section := "proxy"
+	if len(config.Sections()) == 1 {
+		section = ini.DefaultSection
+	}
 	var nodes []node
 	var skipped int
-	for i, key := range config.Section("proxy").Keys() {
+	for i, key := range config.Section(section).Keys() {
 		fields, err := splitFields(stripComment(key.Value()), false)
 		if err != nil || len(fields) == 0 {
 			return nil, skipped, fmt.Errorf("invalid Surge proxy %d", i+1)

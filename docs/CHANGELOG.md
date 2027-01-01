@@ -838,3 +838,23 @@
 - **Git 提交**：`a2789ab432666c96e9d7fbafb994197ea0a18dea feat(admin): import live subscriptions and Surge profiles`
 
 ---
+
+## [2027-01-01 16:14] 直接粘贴 Surge [Proxy] 配置
+
+- **需求/问题描述**
+  > 在节点导入中支持 `[Proxy]` 格式。
+
+- **实际实现的功能与改动**
+  - 「新增节点 → 分享链接 / [Proxy]」接受完整 Surge 配置、单独的 `[Proxy]` 段和无段标题的代理行。文件和订阅也支持代理行，订阅可使用 Base64 编码。
+  - 复用原生节点解析与加密预览，返回修改时显示改名后的单个代理段，保留前置代理引用。分享链接继续显示去重数量，配置文本显示非空行数。
+  - HK-AK 的 7 项定向测试、25 项离线竞态测试、`go vet`、前端脚本语法检查和 Linux amd64、Linux arm64、macOS arm64 构建通过。
+  - HK-AK 独立实例验证了粘贴、预览、改名、返回修改、重复保存、订阅更新、重启及备份恢复。下载、内置订阅正文和 CLI 导出一致。Surge 离线检查和 Mihomo 校验均通过。
+
+- **涉及文件**
+  - `admin.go`、`node_import.go`、`nodes.go`、`surge.go`、`node_surge_import_test.go`
+  - `web/admin.html`、`web/admin.js`、`README.md`
+  - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
+
+- **Git 提交**：待提交
+
+---

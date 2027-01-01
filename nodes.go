@@ -62,20 +62,16 @@ func parseNodes(data []byte) ([]node, int, error) {
 	if content == "" {
 		return nil, 0, errors.New("empty subscription")
 	}
-	if decoded, err := decodeBase64(content); err == nil && strings.Contains(string(decoded), "://") {
-		content = strings.TrimSpace(strings.TrimPrefix(string(decoded), "\ufeff"))
-	}
-	lines := strings.Split(content, "\n")
-	var hasSurge bool
-	for _, line := range lines {
-		if strings.EqualFold(strings.TrimSpace(line), "[Proxy]") {
-			hasSurge = true
-			break
+	if decoded, err := decodeBase64(content); err == nil {
+		text := strings.TrimSpace(strings.TrimPrefix(string(decoded), "\ufeff"))
+		if strings.Contains(text, "://") || isSurgeInput(text) {
+			content = text
 		}
 	}
-	if hasSurge {
+	if isSurgeInput(content) {
 		return parseSurgeNodes(content)
 	}
+	lines := strings.Split(content, "\n")
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
 		if line != "" && !strings.HasPrefix(line, "#") && !strings.HasPrefix(line, ";") {
