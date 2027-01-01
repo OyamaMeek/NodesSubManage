@@ -874,6 +874,6 @@
 - **涉及文件**
   - `memory/plan.md`、`memory/progress.md`、`memory/verify.md`、`docs/CHANGELOG.md`
 
-- **Git 提交**：待提交
+- **Git 提交**：`7b0c339bce1552d71c2a1f534f3a22a340830d45 docs(ops): record HK-AK cleanup and v0.0.20 upgrade`
 
 ---
